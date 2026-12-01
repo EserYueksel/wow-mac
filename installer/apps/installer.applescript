@@ -40,6 +40,18 @@ on run
 		return
 	end if
 
+	-- In UTM steht eine passende VM, aber state.env kennt keine abgeschlossene Einrichtung?
+	-- Das passiert nach einer frueheren Deinstallation oder bei einer von Hand gebauten VM.
+	-- Frueher hielt der Installer den Mac dann fuer unbenutzt und legte eine zweite VM an.
+	if my val(pf, "VM_IN_UTM") is not "" and my val(pf, "OUR_VM") is "" then
+		set vmU to my val(pf, "VM_IN_UTM")
+		set b to button returned of (display dialog "In UTM gibt es bereits die VM „" & vmU & "“, aber zu dieser Einrichtung ist hier nichts vermerkt (etwa nach einer früheren Deinstallation)." & return & return & "„Übernehmen und reparieren“ bringt genau diese VM auf den Stand von Version " & ver & " – ohne eine zweite anzulegen. Vorhandene Start-Apps werden dabei erkannt und ersetzt." & return & return & "„Zusätzlich einrichten“ legt eine weitere VM daneben an." & return & return & "Bitte WoW vorher beenden." buttons {"Abbrechen", "Zusätzlich einrichten", "Übernehmen und reparieren"} cancel button "Abbrechen" default button 3 with icon caution with title "WoW-Mac " & ver)
+		if b is "Übernehmen und reparieren" then
+			my finish(my runWithProgress(eng, "repair --gui --adopt", "WoW-Mac wird repariert"), false)
+			return
+		end if
+	end if
+
 	-- unterbrochene Installation?
 	if my val(pf, "OUR_VM") is not "" then
 		set b to button returned of (display dialog "Eine unterbrochene Installation wurde gefunden." & return & "WoW-Ordner: " & my val(pf, "WOW_DIR") & return & return & "„Fortsetzen“ macht dort weiter. „Neu beginnen“ legt die noch unfertige Linux-VM neu an (bereits geladene Dateien werden weiterverwendet)." buttons {"Abbrechen", "Neu beginnen", "Fortsetzen"} cancel button "Abbrechen" default button 3 with title "WoW-Mac " & ver)

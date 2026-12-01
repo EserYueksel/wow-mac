@@ -285,6 +285,15 @@ do_preflight() {
   echo "FREE_GB=$free"; echo "UTM_APP=$utm"; echo "UTM_VERSION=$ver"
   if [ -z "$utm" ]; then echo "UTM_STATE=missing"; elif ver_ge "$ver" "$UTM_MIN_VERSION"; then echo "UTM_STATE=ok"; else echo "UTM_STATE=old"; fi
   echo "UTM_RUNNING_VMS=$(utm_started_vms)"
+  # In UTM nachsehen, statt nur dem Vermerk in state.env zu glauben: wurde frueher einmal
+  # deinstalliert oder die VM von Hand gebaut, fehlt INSTALL_DONE - der Installer hielt den Mac
+  # dann fuer unbenutzt und legte eine zweite VM an.
+  local vmutm="" cand
+  for cand in "$vm" "WoW-Linux"; do
+    [ -n "$cand" ] || continue
+    if vm_exists "$cand"; then vmutm="$cand"; break; fi
+  done
+  echo "VM_IN_UTM=$vmutm"
   echo "NET=$net"; echo "INSTALLED=$(state_get INSTALL_DONE)"; echo "OUR_VM=$vm"; echo "WOW_DIR=$(state_get WOW_DIR)"
   local rp; rp=$(cat "$SUPPORT/lock/pid" 2>/dev/null); { [ -n "$rp" ] && kill -0 "$rp" 2>/dev/null; } || rp=""
   echo "RUNNING_PID=$rp"
@@ -637,11 +646,28 @@ vm_poweroff() {
 # Wartet auf die Einrichtung im Gast. $1 = Anzahl START-Zeilen, die schon vorher in der Statusdatei standen.
 wait_provision() {
   local before=${1:-} t0 el s last n tot txt L done_n tot_p frac starts
-  t0=$(date +%s)
+  local sig="" sig_prev="" sig_t sig_check plog
+  t0=$(date +%s); sig_t=$t0; sig_check=$t0
   while :; do
     el=$(( $(date +%s) - t0 ))
     [ $el -gt 5400 ] && die "Die Einrichtung in der VM dauert ungewöhnlich lange (über 90 Minuten). Bitte Internetverbindung prüfen und den Installer erneut starten – er setzt fort."
     case "$(vm_status "$VM_NAME")" in stopped) die "Die VM wurde während der Einrichtung beendet. Bitte den Installer erneut starten – er setzt fort.";; esac
+    # Stillstandswache: bricht wow-provision ab (z. B. an einem fehlenden Wert), kommt keine
+    # Statuszeile mehr. Ohne diese Wache wartete der Installer bis zu 90 Minuten auf einen toten
+    # Prozess. Rühren sich 20 Minuten lang weder Statusdatei noch Protokoll, ist Schluss – mit den
+    # letzten Zeilen des Protokolls, damit die Ursache sichtbar wird.
+    # (hoechstens einmal pro Minute nachsehen - das Protokoll kann gross werden)
+    if [ $(( $(date +%s) - sig_check )) -ge 60 ] && vm_agent_ok "$VM_NAME"; then
+      sig_check=$(date +%s)
+      plog=$(guest_read "$VM_NAME" /var/log/wow-provision.log)
+      sig="$(printf '%s' "$plog" | wc -c)"
+      if [ "$sig" != "$sig_prev" ]; then sig_prev="$sig"; sig_t=$(date +%s); fi
+      if [ $(( $(date +%s) - sig_t )) -gt 1200 ]; then
+        printf '   Protokoll der Einrichtung, letzte Zeilen:\n'
+        printf '%s\n' "$plog" | tail -8 | sed 's/^/      /'
+        die "Die Einrichtung in der VM rührt sich seit 20 Minuten nicht mehr und ist vermutlich abgebrochen. Letzte Meldung: $(printf '%s' "$plog" | tail -1 | cut -c1-200). Bitte den Installer erneut starten – er wiederholt die Einrichtung."
+      fi
+    fi
     if vm_agent_ok "$VM_NAME"; then
       s=$(guest_read "$VM_NAME" /var/lib/wow-mac/status)
       starts=$(printf '%s\n' "$s" | grep -c '^START|')
@@ -675,11 +701,47 @@ wait_provision() {
 # ======================================================================= repair
 # Reparieren = Aktualisieren: neue Startskripte in die VM, Einrichtung wiederholen, Start-Apps neu bauen.
 do_repair() {
-  local PERF=0
-  while [ $# -gt 0 ]; do case $1 in --gui) GUI=1;; --perf-app) PERF=1;; esac; shift; done
+  local PERF=0 ADOPT=0
+  while [ $# -gt 0 ]; do case $1 in --gui) GUI=1;; --perf-app) PERF=1;; --adopt) ADOPT=1;; esac; shift; done
   start_logging repair; take_lock
   VM_NAME=$(state_get VM_NAME); APP_NAME=$(state_get APP_NAME); [ -n "$APP_NAME" ] || APP_NAME="WoW 3.3.5a"
   utm_ensure || die "UTM lässt sich nicht starten."
+  # Eine vorhandene VM uebernehmen, zu der state.env nichts (mehr) weiss: nach einer frueheren
+  # Deinstallation oder bei einer von Hand gebauten VM. Ohne das legte der Installer eine zweite an.
+  if [ "$ADOPT" = 1 ]; then
+    local cand a found_app=""
+    if [ -z "$VM_NAME" ] || ! vm_exists "$VM_NAME"; then
+      for cand in "$VM_NAME" "WoW-Linux"; do
+        [ -n "$cand" ] || continue
+        vm_exists "$cand" && { VM_NAME="$cand"; break; }
+      done
+    fi
+    [ -n "$VM_NAME" ] && vm_exists "$VM_NAME" || die "In UTM ist keine VM zum Übernehmen zu finden."
+    state_set VM_NAME "$VM_NAME"
+    state_set VM_ID "$(utm_osa 'return id of virtual machine named (item 1 of argv)' "$VM_NAME" 2>/dev/null)"
+    # Vorhandene Start-Apps erkennen, damit die Reparatur sie ersetzt statt ein zweites Paar
+    # unter anderem Namen anzulegen. Massgeblich ist, auf welche VM ihr Skript zeigt.
+    for a in "$APPS_DIR"/*.app /Applications/*.app; do
+      [ -d "$a" ] || continue
+      case "$(basename "$a")" in *Leistung.app|*deinstallieren.app|*Installer.app) continue;; esac
+      [ -f "$a/Contents/Resources/Scripts/main.scpt" ] || continue
+      if osadecompile "$a/Contents/Resources/Scripts/main.scpt" 2>/dev/null | grep -q "vmName : \"$VM_NAME\""; then
+        found_app="$a"; break
+      fi
+    done
+    if [ -n "$found_app" ]; then
+      APP_NAME=$(basename "$found_app" .app)
+      state_set APP_NAME "$APP_NAME"; state_set STARTER_APP "$found_app"
+      log "   vorhandene Start-App übernommen: $found_app"
+      if [ -e "$(dirname "$found_app")/$APP_NAME Leistung.app" ]; then
+        state_set PERF_APP "$(dirname "$found_app")/$APP_NAME Leistung.app"; PERF=1
+        log "   vorhandene Leistungs-App übernommen"
+      fi
+    fi
+    [ -n "$(state_get WOW_DIR)" ] || state_set WOW_DIR "$HOME/Documents/Apps/WoW_3.3.5a_rising-gods.de"
+    state_set PROVISION_DONE 1; state_set INSTALL_DONE 1
+    log "   VM „$VM_NAME“ übernommen (keine zweite VM angelegt)"
+  fi
   [ -n "$VM_NAME" ] && vm_exists "$VM_NAME" || die "Die VM dieser Installation fehlt in UTM. Bitte zuerst „WoW-Mac deinstallieren“ öffnen und danach neu installieren."
 
   CUR_STEP=7; CUR_TEXT="VM starten"; status RUN 5 "$CUR_TEXT" ""; log "== $CUR_TEXT"
@@ -702,6 +764,25 @@ do_repair() {
     guest_put "$VM_NAME" "$HERE/guest/${f#*/}" "/usr/local/$f" || die "/usr/local/$f ließ sich in der VM nicht erneuern."
     log "   /usr/local/$f erneuert"
   done
+
+  # Versionswerte nachtragen. /etc/wow-mac.conf entsteht nur bei der Erstinstallation (cloud-init);
+  # VMs aus aelteren Fassungen oder aus Handarbeit kennen HANGOVER_VERSION und HANGOVER_SHA256 nicht.
+  # wow-provision lief dann wegen "set -u" stumm auf Grund, und der Mac wartete auf einen toten Prozess.
+  local cf
+  cf=$(mktemp) || die "Kein Platz für eine temporäre Datei."
+  {
+    echo "# von wowmac.sh repair erzeugt – ergänzt /etc/wow-mac.conf"
+    echo "HANGOVER_VERSION=$HANGOVER_VERSION"
+    echo "HANGOVER_SHA256=$HANGOVER_SHA256"
+    echo "WOWMAC_VERSION=$WOWMAC_VERSION"
+  } > "$cf"
+  guest_exec "$VM_NAME" /bin/sh -c 'mkdir -p /etc/wow-mac.conf.d' sh >/dev/null 2>&1
+  if guest_put "$VM_NAME" "$cf" /etc/wow-mac.conf.d/10-version.conf; then
+    log "   /etc/wow-mac.conf.d/10-version.conf erneuert (Hangover $HANGOVER_VERSION)"
+  else
+    log "   WARNUNG: /etc/wow-mac.conf.d/10-version.conf ließ sich nicht schreiben"
+  fi
+  rm -f "$cf"
 
   CUR_STEP=8; CUR_TEXT="Einrichtung in der VM wiederholen"; status RUN 30 "$CUR_TEXT" ""; log "== $CUR_TEXT"
   local before; before=$(guest_read "$VM_NAME" /var/lib/wow-mac/status | grep -c '^START|')
