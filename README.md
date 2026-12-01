@@ -93,22 +93,28 @@ macOS schützt die Einstellungen anderer Apps, deshalb kann der Installer diese 
 
 ## Erster Start
 
-Starte WoW über die App im Dock. Beim ersten Mal fragt macOS:
+Starte die App im Dock. Beim ersten Mal fragt macOS, ob sie **UTM** steuern darf → **Erlauben**.
 
-- ob die App **UTM** und **System Events** steuern darf → **Erlauben**
-- für das automatische Vollbild: **Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen** → die Start-App einschalten (ohne Freigabe läuft WoW im Fenster – das geht auch)
+Dann bootet die VM (ca. 30 Sekunden) und zeigt den Linux-Desktop **im Fenster**. Jetzt:
 
-Dann bootet die VM (ca. 30 Sekunden), schaltet ins Vollbild und WoW startet. Einmal ins Spiel klicken, damit die Maus „gefangen“ wird – dann Login und Spielen wie gewohnt.
+1. Das Fenster auf die Größe ziehen, in der du spielen willst – oder mit **ctrl-cmd-F** ins Vollbild schalten. Die Auflösung der VM folgt der Fenstergröße.
+2. In der VM auf **„World of Warcraft“** doppelklicken (oder **„World of Warcraft (Leistung)“** für mehr FPS).
+3. Einmal ins Spiel klicken, damit die Maus „gefangen“ wird – dann Login und Spielen wie gewohnt.
+
+Dass WoW nicht von allein startet, ist Absicht: so steht die Auflösung fest, bevor WoW sie übernimmt. Zum Beenden von Linux gibt es das Symbol **„VM herunterfahren“**.
 
 ## Bedienung
 
 | | |
 |---|---|
-| Starten | Start-App im Dock |
+| VM starten | Start-App im Dock |
+| WoW starten | in der VM: Symbol „World of Warcraft“ bzw. „World of Warcraft (Leistung)“ |
+| Vollbild | **ctrl-cmd-F** (oder grüner Knopf links oben) |
+| Linux herunterfahren | in der VM: Symbol „VM herunterfahren“ |
 | Maus fangen / freigeben | ins Spiel klicken / **Ctrl + Option** |
 | Beenden | im Spiel **Esc → Spiel beenden** (nicht das UTM-Fenster schließen) |
 | Vollbild verlassen | **Ctrl + Option**, dann mit der Maus an den oberen Rand → grüner Knopf (oder Menü „View → Exit Full Screen“) |
-| Fenstergröße ändern | das UTM-Fenster an einer Ecke ziehen – auch im laufenden Spiel, in jedem Format. Nach dem Loslassen dauert es zwei bis vier Sekunden, bis WoW in der neuen Größe zeichnet |
+| Fenstergröße ändern | das UTM-Fenster an einer Ecke ziehen – auch im laufenden Spiel, in jedem Format. Nach dem Loslassen dauert es einige Sekunden, bis WoW in der neuen Größe zeichnet. Klickt die Maus daneben, siehe Punkt 10 unter [Häufige Probleme](#häufige-probleme) |
 | Monitor oder Laptop | die Auflösung ist immer die Größe des UTM-Fensters (Vollbild = ganzer Bildschirm) |
 | Tastatur | wird vom Mac übernommen (z. B. deutsche Mac-Tastatur: ä ö ü ß @ € [ ] mit Wahltaste) |
 | AddOns | wie immer in `Interface/AddOns` im WoW-Ordner |
@@ -125,11 +131,11 @@ Sehr hohe Auflösungen kosten viel, weil jedes Bild durch die VM muss. Die Aufl�
 
 ### Leistungsmodus
 
-Die zweite Start-App **„… Leistung“** (Symbol mit grünem Blitz) stellt den Linux-Bildschirm vor dem Start auf die **halbe Breite und Höhe** (z. B. 2560×720 statt 5120×1440). WoW zeichnet dann nur ein Viertel der Pixel, und UTM vergrößert das Bild selbst auf das Vollbild. Das Ergebnis: deutlich mehr FPS, dafür ein etwas weicheres Bild. Nach dem Beenden von WoW wird die alte Auflösung wiederhergestellt. Der Leistungsmodus ist für das Vollbild gedacht; im Fenster wird das Fenster stattdessen entsprechend kleiner.
+Das Desktop-Symbol **„World of Warcraft (Leistung)“** in der VM stellt den Linux-Bildschirm vor dem Start auf die **halbe Breite und Höhe** (z. B. 2560×720 statt 5120×1440). WoW zeichnet dann nur ein Viertel der Pixel, und UTM vergrößert das Bild selbst. Das Ergebnis: deutlich mehr FPS, dafür ein etwas weicheres Bild. Nach dem Beenden von WoW wird die alte Auflösung wiederhergestellt – und falls das misslingt, zieht `wow-resize` sie innerhalb weniger Sekunden selbst zurück.
 
-Beide Apps nutzen dieselbe VM und denselben Spielordner, du wählst einfach per Klick. Wer die Leistungs-App bei der Installation nicht angelegt hat: Installer erneut öffnen → **„Reparieren“** → die Frage nach der Leistungs-App mit „Ja“ beantworten.
+Verkleinert wird höchstens bis auf **1024 Pixel Breite** (`WOW_MIN_WIDTH`). Bei einem kleinen Fenster ergäbe die reine Halbierung sonst z. B. 704×440 – unbrauchbar unscharf, ohne nennenswerten Gewinn. Ist das Fenster selbst schmaler als die Untergrenze, entfällt der Leistungsmodus.
 
-Für Bastler: Wer WoW über das Desktop-Symbol in der VM startet, kann den Faktor in `~/.config/wow-mac.conf` setzen (`WOW_SCALE=0.5`, auch `0.75` geht). Die Start-Apps auf dem Mac geben ihn selbst vor (normal 1, Leistung 0,5).
+Den Faktor kann man in der VM in `~/.config/wow-mac.conf` festlegen (`WOW_SCALE=0.5`, auch `0.75` geht); das Desktop-Symbol gibt 0,5 vor.
 
 ---
 
@@ -148,6 +154,18 @@ Für Bastler: Wer WoW über das Desktop-Symbol in der VM startet, kann den Fakto
    ```
 9. **Meldung „WoW konnte nicht gestartet werden … Can’t get virtual machine“ beim ersten Klick** – bis Version 1.1.1 fragte die Start-App die VM ab, bevor ein frisch gestartetes UTM seine Liste geladen hatte. Ab 1.2.0 wartet sie darauf („Reparieren“ genügt).
 10. **Nach dem Ziehen zeigt WoW nur einen Ausschnitt oder bleibt klein** – das Fenster noch einmal ein Stück ziehen. Die Anpassung braucht die Pakete `xvfb`, `xdotool` und `wmctrl` in der VM; „Reparieren“ installiert sie nach.
+11. **Linksklick wirkt neben dem Zeiger oder gar nicht** – damit UTM die Fenstergröße an die VM meldet, muss ein SPICE-Agent verbunden sein; UTM schickt dann die Mausposition über diesen Agenten, der bei dieser Lösung an einem unsichtbaren Platzhalter-Bildschirm hängt. Wer das bemerkt, entscheidet sich für eines von beidem. In der VM ein Terminal öffnen und für **richtige Maus** (Fenster zieht die Auflösung dann nicht mehr mit):
+    ```
+    touch ~/.config/wow-mac-noagent
+    systemctl --user restart wow-resize
+    ```
+    Zurück zum **mitziehenden Fenster**:
+    ```
+    rm ~/.config/wow-mac-noagent
+    systemctl --user restart wow-resize
+    ```
+    `spice-vdagent` hat keine Option, nur seine Bildschirmverwaltung abzuschalten, sonst wäre beides zugleich möglich.
+12. **Die VM bleibt nach dem Spielen in einer kleinen Auflösung** – bis 1.2.0 blieb der Modus des Leistungsmodus stehen, wenn ihn WoW beim Beenden nicht zurückstellte. Ab 1.3.0 zieht `wow-resize` das innerhalb weniger Sekunden selbst zurück („Reparieren“ genügt).
 
 ## Aktualisieren
 
@@ -156,6 +174,13 @@ Die Zeile aus [Variante A](#variante-a--eine-zeile-im-terminal-empfohlen) erneut
 ### Änderungen
 
 - **Linux 1.0.0** – Neuer Ordner `linux/`: Installer für Linux Mint / Ubuntu (Wine + DXVK 2.7.1, Optimus-Unterstützung, Hilfe bei Secure Boot, Prüfung auf unvollständig kopierte Spieldateien) mit Schritt-für-Schritt-Anleitung.
+- **1.3.0** – Die Start-App startet nur noch die VM: kein automatisches Vollbild und kein automatischer WoW-Start mehr. So lässt sich das Fenster erst auf die gewünschte Größe ziehen (oder mit ctrl-cmd-F ins Vollbild schalten); WoW startet man danach in der VM über eines der Desktop-Symbole „World of Warcraft“ oder „World of Warcraft (Leistung)“. Neu außerdem das Symbol „VM herunterfahren“.
+  Behoben: `wow-resize` startete **nie** automatisch, weil sein Autostart-Eintrag `NoDisplay=true` enthielt und die Arbeitsumgebung ihn deshalb übersprang – das Mitziehen des Fensters war also seit 1.2.0 stillschweigend aus. Zusätzlich läuft `wow-resize` jetzt als systemd-Benutzerdienst, und die Einrichtung meldet leer gebliebene Autostart-Dateien statt sie zu verschweigen.
+  `wow-launch` startet WoW erst, wenn die Auflösung endgültig steht (vorher eine feste Wartezeit von 3 s – stand das Fenster dann noch nicht fest, übernahm WoW eine falsche Auflösung und behielt sie, im Leistungsmodus zusätzlich halbiert).
+  Der Leistungsmodus verkleinert nicht mehr unbegrenzt: es bleiben mindestens `WOW_MIN_WIDTH` Pixel Breite übrig (Standard 1024). Bei einem kleinen Fenster kam vorher z. B. 704×440 heraus.
+  `wow-resize` prüft laufend, ob Auflösung und Fenstergröße zusammenpassen, und zieht sonst nach – damit bleibt die VM nach dem Beenden von WoW nicht mehr in der kleineren Auflösung des Leistungsmodus stehen. Die Größe muss dreimal hintereinander gleich gemeldet werden, bevor umgeschaltet wird (weniger Wechsel beim Ziehen), und es schreibt ein Protokoll nach `~/wow-logs/wow-resize.log`.
+  Bekannte Einschränkung: Damit UTM die Fenstergröße an die VM meldet, muss ein SPICE-Agent verbunden sein. Dann schaltet UTM in den „client mouse mode“ und schickt die Mausposition über den Agenten – der bei dieser Lösung an einem Platzhalter-Bildschirm hängt, wodurch Klicks neben dem sichtbaren Zeiger landen können. Wer das bemerkt, legt in der VM die Datei `~/.config/wow-mac-noagent` an und startet `wow-resize` neu: dann stimmt die Maus, das Fenster zieht die Auflösung aber nicht mehr mit. `spice-vdagent` hat keine Option, nur seine Bildschirmverwaltung abzuschalten.
+  Bestehende Installationen: „Reparieren“.
 - **1.2.0** – Das UTM-Fenster lässt sich frei ziehen, auch im laufenden Spiel und in jedem Format; Vollbild an/aus ohne Hänger. Dafür stellt ein eigenes kleines Skript in der VM (`wow-resize`) die Auflösung ein und passt das WoW-Fenster an; die Bildschirmfunktion von `spice-vdagent`, die den Grafiktreiber hängen ließ, ist abgeschaltet. Die Start-App wartet nach einem Kaltstart von UTM, bis die VM bekannt ist (keine Fehlermeldung mehr beim ersten Klick). Bestehende Installationen: „Reparieren“.
 - **1.1.1** – Tastenwächter in der VM: Nach dem Freigeben der Maus mit Ctrl + Option blieben Ctrl/Alt in der VM hängen (M schaltete die Musik aus, S den Ton, D minimierte WoW). Der Wächter löst hängende Sondertasten selbst; zusätzlich sind die Tastenkürzel der VM-Oberfläche (Xfce) abgeschaltet. Für ältere Installationen: `tools/tasten-fix.sh`.
 - **1.1.0** – Leistungsmodus als zweite Start-App („… Leistung“, grüner Blitz). Start-App-Symbole unter macOS 26+ repariert (macOS legte sein Standardsymbol darüber) und auf eine Kachel im macOS-Raster gesetzt. „Reparieren“ aktualisiert jetzt auch die Startskripte in der VM und die Start-Apps und prüft vorher, ob WoW läuft. Selbsttest `wowmac.sh selftest` (läuft auch bei jedem Push auf GitHub).

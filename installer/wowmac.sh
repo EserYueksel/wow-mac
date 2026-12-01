@@ -232,7 +232,7 @@ build_applet() {   # VORLAGE ZIEL BUNDLE-ID [ICNS] [SKALIERUNG]
   fi
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bid" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string $bid" "$P"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $(basename "$app" .app)" "$P" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleName string $(basename "$app" .app)" "$P"
-  /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string 'Steuert UTM, um die WoW-VM zu starten und ins Vollbild zu schalten.'" "$P" 2>/dev/null
+  /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string 'Steuert UTM, um die WoW-VM zu starten.'" "$P" 2>/dev/null
   /usr/libexec/PlistBuddy -c "Add :WoWMacVersion string $WOWMAC_VERSION" "$P" 2>/dev/null
   codesign --force --deep --sign - "$app" >/dev/null 2>&1
   touch "$app"
@@ -812,7 +812,11 @@ do_selftest() {   # [ORDNER] [QUELLSYMBOL]
   /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$P" >/dev/null 2>&1 && { echo "FEHLER: CFBundleIconName gesetzt"; return 1; }
   cmp -s "$d/leistung.icns" "$a/Contents/Resources/applet.icns" || { echo "FEHLER: applet.icns nicht ersetzt"; return 1; }
   codesign -v "$a" 2>/dev/null || { echo "FEHLER: Signatur ungültig"; return 1; }
-  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'launchScale : "0.5"' || { echo "FEHLER: Skalierung fehlt im Starter"; return 1; }
+  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'property vmName : "WoW-Linux"' || { echo "FEHLER: VM-Name fehlt im Starter"; return 1; }
+  # Ab 1.3.0 startet die App nur die VM: WoW startet der Spieler in der VM, und es wird nicht
+  # automatisch ins Vollbild geschaltet. Beides hier festnageln, damit es nicht zurückrutscht.
+  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'wow-launch' && { echo "FEHLER: Starter ruft wow-launch auf (soll nur die VM starten)"; return 1; }
+  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'AXFullScreen' && { echo "FEHLER: Starter schaltet automatisch ins Vollbild"; return 1; }
   rm -f "$SUPPORT/build-WoW Test Leistung.applescript"
   echo "Selbsttest ok: $d"
 }

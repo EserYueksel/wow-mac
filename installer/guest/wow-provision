@@ -109,12 +109,16 @@ for p in xvfb xdotool wmctrl; do
 done
 if [ -n "${NEED:-}" ]; then $APT install $NEED || { apt-get -q update; $APT install $NEED; } || st "WARNUNG|Pakete$NEED fehlen - das Fenster lässt sich evtl. nicht frei ziehen"; fi
 if [ -x /usr/local/bin/wow-resize ]; then
+  # Achtung: KEIN NoDisplay=true. Bis 1.2.0 stand es hier, und xfce4-session hat den Eintrag
+  # deshalb übersprungen - wow-resize startete nie automatisch, das Fenster zog nicht mit.
   cat > "$H/.config/autostart/wow-resize.desktop" <<'E'
 [Desktop Entry]
 Type=Application
+Version=1.0
 Name=Fenstergröße (WoW)
+Comment=Stellt die Auflösung der VM auf die Größe des UTM-Fensters ein
 Exec=/usr/local/bin/wow-resize
-NoDisplay=true
+Terminal=false
 E
   cat > "$H/.config/autostart/spice-vdagent.desktop" <<'E'
 [Desktop Entry]
@@ -123,16 +127,65 @@ Name=Spice vdagent
 Exec=/usr/bin/spice-vdagent
 Hidden=true
 E
+  # Zweiter, verlässlicherer Weg: als systemd-Benutzerdienst. Greift auch dann, wenn die
+  # Arbeitsumgebung den XDG-Autostart nicht abarbeitet. Beide Wege stören sich nicht,
+  # weil wow-resize sich per flock auf eine Instanz je Sitzung beschränkt.
+  mkdir -p "$H/.config/systemd/user/default.target.wants"
+  cat > "$H/.config/systemd/user/wow-resize.service" <<'E'
+[Unit]
+Description=WoW: Auflösung der VM an die Größe des UTM-Fensters anpassen
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 90); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 1; done; exit 1'
+ExecStart=/usr/local/bin/wow-resize
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+E
+  # "enable" ohne laufende Benutzerinstanz: den Verweis selbst anlegen
+  ln -sf ../wow-resize.service "$H/.config/systemd/user/default.target.wants/wow-resize.service"
+  # Kontrolle: auf einem Mac standen diese Dateien nach der Einrichtung mit 0 Bytes da (die
+  # Umschaltung des Fensters war damit stillschweigend aus). Lieber laut melden als stumm kaputt.
+  for d in "$H/.config/autostart/wow-resize.desktop" "$H/.config/autostart/spice-vdagent.desktop" \
+           "$H/.config/systemd/user/wow-resize.service"; do
+    [ -s "$d" ] || st "WARNUNG|$d ist leer geblieben - das Mitziehen des Fensters ist aus. Bitte \"Reparieren\" erneut ausführen."
+  done
 fi
+# Desktop-Symbole: WoW startet der Spieler selbst, damit er das Fenster vorher einrichten kann.
 cat > "$H/Desktop/WoW.desktop" <<'E'
 [Desktop Entry]
 Type=Application
 Name=World of Warcraft
+Comment=In der Auflösung des UTM-Fensters
 Exec=/usr/local/bin/wow-start
 Icon=applications-games
 Terminal=false
 E
-chmod +x "$H/Desktop/WoW.desktop"
+cat > "$H/Desktop/WoW Leistung.desktop" <<'E'
+[Desktop Entry]
+Type=Application
+Name=World of Warcraft (Leistung)
+Comment=Kleinere interne Auflösung, mehr Bilder je Sekunde
+Exec=env WOW_SCALE=0.5 /usr/local/bin/wow-start
+Icon=applications-games
+Terminal=false
+E
+cat > "$H/Desktop/VM herunterfahren.desktop" <<'E'
+[Desktop Entry]
+Type=Application
+Name=VM herunterfahren
+Comment=Linux sauber herunterfahren; danach schließt UTM das Fenster
+Exec=sh -c "systemctl poweroff || xfce4-session-logout --halt"
+Icon=system-shutdown
+Terminal=false
+E
+chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop"
 # Xfce-Tastenkürzel abschalten (WoW braucht keins davon). Grund: Gibt man die Maus mit Ctrl+Option frei,
 # sieht die VM das Loslassen der Tasten nicht mehr – Ctrl+Alt bleiben für Linux „gedrückt“, und Spieltasten
 # werden zu Kürzeln: D -> Ctrl+Alt+D „Desktop anzeigen“ (WoW verschwindet), Pfeile -> Arbeitsfläche wechseln.
