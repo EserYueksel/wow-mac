@@ -4,7 +4,10 @@
 # Fortschritt: /var/lib/wow-mac/status (liest der Mac über den Gastagenten), Protokoll: /var/log/wow-provision.log
 set -u
 . /etc/wow-mac.conf
-U="$WOW_USER"; H="/home/$U"
+# Nachtraege des Installers (z. B. Versionsnummern beim Reparieren). Die Hauptdatei entsteht nur
+# bei der Erstinstallation; aeltere VMs kennen neuere Schluessel sonst nicht.
+for _f in /etc/wow-mac.conf.d/*.conf; do [ -r "$_f" ] && . "$_f"; done
+U="${WOW_USER:-}"; H="/home/$U"
 S=/var/lib/wow-mac; D=/var/cache/wow-mac
 mkdir -p "$S" "$D"
 exec >>/var/log/wow-provision.log 2>&1
@@ -16,6 +19,14 @@ asuser() { sudo -u "$U" -H env HOME="$H" USER="$U" LOGNAME="$U" "$@"; }
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -o DPkg::Lock::Timeout=1200 -y -q"
 st "START|$(date -Is)|${WOWMAC_VERSION:-?}"
+# Fehlt ein Schluessel, bricht bash wegen "set -u" sonst stumm ab: der Mac wartet dann auf einen
+# toten Prozess. Deshalb hier pruefen und eine lesbare Meldung in die Statusdatei schreiben.
+_fehlt=""
+for _k in WOW_USER HANGOVER_VERSION HANGOVER_SHA256; do
+  eval "_v=\${$_k:-}"
+  [ -n "$_v" ] || _fehlt="$_fehlt $_k"
+done
+[ -z "$_fehlt" ] || fail "In /etc/wow-mac.conf fehlen:$_fehlt. Bitte den Installer erneut oeffnen und \"Reparieren\" waehlen - er ergaenzt die Werte."
 id "$U" >/dev/null 2>&1 || fail "Benutzer $U fehlt"
 
 # ---------------------------------------------------------------- 1
