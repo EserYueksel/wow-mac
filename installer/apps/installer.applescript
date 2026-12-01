@@ -145,7 +145,7 @@ on finish(res, isInstall)
 			if my val(pf, "PERF_APP") is not "" then set perfTxt to " Mehr FPS: „" & appName & " Leistung“ (grüner Blitz)."
 			set b to button returned of (display dialog "Fertig!" & return & return & ¬
 				"Starte WoW über „" & appName & "“ im Dock (oder in deinem Benutzerordner unter Programme)." & perfTxt & return & return & ¬
-				"Beim ersten Start fragt macOS, ob die App UTM und System Events steuern darf – bitte erlauben. Für das automatische Vollbild zusätzlich unter Bedienungshilfen einschalten." & return & return & ¬
+				"Beim ersten Start fragt macOS, ob die App UTM steuern darf – bitte erlauben. Die App startet nur die VM; WoW startest du darin über das Symbol „World of Warcraft“, sobald das Fenster die gewünschte Größe hat." & return & return & ¬
 				"Maus: Klick ins Spiel fängt die Maus, Ctrl+Option gibt sie frei." & return & ¬
 				"Beenden: im Spiel Esc → Spiel beenden (nicht das UTM-Fenster schließen)." buttons {"Fertig", "Jetzt starten"} default button 2 with title "WoW-Mac")
 			if b is "Jetzt starten" then do shell script "open \"$HOME/Applications/" & appName & ".app\""

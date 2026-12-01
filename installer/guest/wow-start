@@ -1,5 +1,9 @@
 #!/bin/bash
 # wow-start – startet WoW 3.3.5a in der Linux-VM (als Spieler-Benutzer).
+# Fassung 9 (28.11.2026): Der Leistungsmodus verkleinert nicht mehr unbegrenzt. Bei einem kleinen
+#   UTM-Fenster kam sonst z. B. 704x440 heraus (704x440 stand am 28.11. tatsächlich in der
+#   Config.wtf). Jetzt bleiben mindestens WOW_MIN_WIDTH Pixel Breite übrig (Standard 1024).
+#   Siehe auch wow-launch Fassung 7: WoW startet erst, wenn die Auflösung endgültig steht.
 # Kette: Hangover-Wine 11 (ARM64) + FEX (libwow64fex.dll, fuehrt auch ARPL korrekt aus) + OpenGL über virgl.
 # Aufruf: vom Mac-Starter (über wow-launch), vom Desktop-Symbol oder im Terminal der VM.
 #
@@ -62,12 +66,28 @@ rm -f "$SCALEFILE"
 if [ -n "$OUT" ] && [ "$SCALE" != "1" ]; then
   CUR=$(xrandr | grep -o 'current [0-9]* x [0-9]*' | awk '{print $2"x"$4}')
   ORIG_MODE=$(xrandr | awk '/\*/{print $1; exit}')
-  NW=$(awk -v w="${CUR%x*}" -v s="$SCALE" 'BEGIN{printf "%d", int(w*s/8)*8}')
-  NH=$(awk -v h="${CUR#*x}" -v s="$SCALE" 'BEGIN{printf "%d", int(h*s/2)*2}')
-  ML=$(cvt "$NW" "$NH" 60 2>/dev/null | sed -n 's/^Modeline //p' | tr -d '"')
-  NAME=${ML%% *}
+  # Untergrenze (Fassung 9, 28.11.2026): Bei einem kleinen UTM-Fenster (z. B. 1416x883 auf dem
+  # eingebauten Bildschirm) ergäbe die reine Halbierung 704x440 – unbrauchbar unscharf. Deshalb
+  # wird die Verkleinerung so weit begrenzt, dass mindestens WOW_MIN_WIDTH (Standard 1024) Pixel
+  # Breite übrig bleiben. Am 5120 Pixel breiten Monitor ändert das nichts (0.5 -> 2560x720).
+  # Ist das Fenster selbst schon schmaler als die Untergrenze, entfällt der Leistungsmodus.
+  MINW="${WOW_MIN_WIDTH:-1024}"
+  EFF=$(awk -v w="${CUR%x*}" -v s="$SCALE" -v m="$MINW" 'BEGIN{
+    e=s; if (w*s < m) { e = m/w }
+    if (e >= 1) { print "1.00" } else { printf "%.2f", e }
+  }')
+  if ! printf '%s' "$EFF" | grep -Eq '^0\.[0-9]{1,2}$'; then
+    echo "Leistungsmodus entfällt: Fenster ${CUR} ist nicht breiter als die Untergrenze ${MINW}."
+    SCALE=1; NAME=""
+  else
+    [ "$EFF" != "$SCALE" ] && echo "Leistungsmodus begrenzt: Faktor $SCALE -> $EFF (Untergrenze ${MINW} Pixel Breite)"
+    NW=$(awk -v w="${CUR%x*}" -v s="$EFF" 'BEGIN{printf "%d", int(w*s/8)*8}')
+    NH=$(awk -v h="${CUR#*x}" -v s="$EFF" 'BEGIN{printf "%d", int(h*s/2)*2}')
+    ML=$(cvt "$NW" "$NH" 60 2>/dev/null | sed -n 's/^Modeline //p' | tr -d '"')
+    NAME=${ML%% *}
+  fi
   if [ -n "$NAME" ] && [ -n "$ORIG_MODE" ]; then
-    echo "$SCALE $CUR" > "$SCALEFILE"          # für wow-resize: diese Größe (Vollbild) auch später verkleinern
+    echo "$EFF $CUR" > "$SCALEFILE"          # für wow-resize: diese Größe (Vollbild) auch später verkleinern
     xrandr --newmode $ML 2>/dev/null; xrandr --addmode "$OUT" "$NAME" 2>/dev/null
     if timeout 30 xrandr --output "$OUT" --mode "$NAME"; then
       trap 'rm -f "$SCALEFILE"; timeout 30 xrandr --output "$OUT" --mode "$ORIG_MODE" >/dev/null 2>&1' EXIT
@@ -92,7 +112,7 @@ fi
 
 LOG="$LOGDIR/wow-$(date +%Y%m%d-%H%M%S).log"
 cd "$WINEPREFIX/drive_c/WoW" || exit 1
-echo "Start $(date -Is) Aufloesung=$R Skalierung=$SCALE TSO=$FEX_TSOENABLED" > "$LOG"
+echo "Start $(date -Is) Aufloesung=$R Skalierung=$SCALE wirksam=${EFF:-1} TSO=$FEX_TSOENABLED" > "$LOG"
 wine 'C:\WoW\Wow.exe' >> "$LOG" 2>&1
 rc=$?
 echo "Ende $(date -Is) Exit=$rc" >> "$LOG"

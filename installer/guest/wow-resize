@@ -12,6 +12,19 @@
 #    spice-vdagent an einem unsichtbaren Platzhalter-Bildschirm (Xvfb :9); er ändert am echten Bild nichts.
 #  - Leistungsmodus: wow-start legt $XDG_RUNTIME_DIR/wow-scale an ("FAKTOR BREITExHÖHE"). Meldet UTM genau
 #    diese Größe (Vollbild), wird sie mit dem Faktor verkleinert; UTM vergrößert das Bild im Vollbild selbst.
+#
+# Fassung 9 (01.12.2026):
+#  - Schalter: liegt die Datei ~/.config/wow-mac-noagent, läuft KEIN Platzhalter-Agent. Zum Prüfen,
+#    ob der Agent für ein Fehlbild verantwortlich ist (z. B. Maustasten). Ohne Agent lässt UTM das
+#    Fenster nicht unter die VM-Auflösung verkleinern – Vergrößern und Vollbild gehen weiter.
+#  - Entprellung: die gemeldete Größe muss DREIMAL hintereinander gleich sein (ca. 1,2 s), bevor
+#    umgeschaltet wird. Vorher reichten zwei Messungen (0,4 s), wodurch beim langsamen Ziehen
+#    Zwischengrößen einzeln umgeschaltet wurden – jeder Wechsel kostet Sekunden.
+#  - Protokoll mit Zeitstempeln in ~/wow-logs/wow-resize.log (zum Nachmessen, wo Zeit verloren geht).
+#  - Selbstheilung: alle ~4 s wird geprüft, ob Auflösung und gemeldete Fenstergröße zusammenpassen;
+#    sonst wird nachgezogen. Nötig, weil nach dem Beenden von WoW der kleinere Modus des
+#    Leistungsmodus stehen bleiben konnte, ohne dass UTM eine neue Größe meldet. Eine
+#    liegengebliebene wow-scale (älter als 90 s, WoW läuft nicht) wird dabei entfernt.
 RT="${XDG_RUNTIME_DIR:-/tmp}"
 exec 9>"$RT/wow-resize.lock"; flock -n 9 || exit 0          # nur einmal pro Sitzung
 O=""; for i in $(seq 1 30); do O=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}'); [ -n "$O" ] && break; sleep 1; done
@@ -19,15 +32,30 @@ O=""; for i in $(seq 1 30); do O=$(xrandr 2>/dev/null | awk '/ connected/{print 
 S=$(ls -d /sys/class/drm/card*-"$O" 2>/dev/null | head -1)
 [ -r "$S/modes" ] || exit 1
 ME=$(id -u)
+NOAGENT="$HOME/.config/wow-mac-noagent"
+LOG="$HOME/wow-logs/wow-resize.log"
+mkdir -p "$HOME/wow-logs" 2>/dev/null
+: > "$LOG" 2>/dev/null
+merk() { printf '%s %s\n' "$(date '+%H:%M:%S.%3N')" "$*" >> "$LOG" 2>/dev/null; }
+merk "wow-resize Fassung 9 gestartet, Ausgang $O, Agent $([ -e "$NOAGENT" ] && echo AUS || echo an)"
 
 agent() {   # Platzhalter-Bildschirm und SPICE-Agent (neu) starten, falls sie nicht laufen
+  if [ -e "$NOAGENT" ]; then        # Schalter: Agent soll aus bleiben
+    if pgrep -u "$ME" -x spice-vdagent >/dev/null || pgrep -u "$ME" -f '^Xvfb :9 ' >/dev/null; then
+      merk "Schalter wow-mac-noagent gefunden -> Platzhalter-Agent wird beendet"
+      pkill -u "$ME" -x spice-vdagent 2>/dev/null
+      pkill -u "$ME" -f '^Xvfb :9 ' 2>/dev/null
+    fi
+    return 0
+  fi
   command -v Xvfb >/dev/null && command -v spice-vdagent >/dev/null || return 0
   if ! pgrep -u "$ME" -f '^Xvfb :9 ' >/dev/null; then
     pkill -u "$ME" -x spice-vdagent 2>/dev/null
+    merk "starte Xvfb :9"
     Xvfb :9 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 9>&- &
     sleep 1
   fi
-  pgrep -u "$ME" -x spice-vdagent >/dev/null || DISPLAY=:9 spice-vdagent -x >/dev/null 2>&1 9>&- &
+  pgrep -u "$ME" -x spice-vdagent >/dev/null || { merk "starte spice-vdagent an :9"; DISPLAY=:9 spice-vdagent -x >/dev/null 2>&1 9>&- & }
 }
 cursize() { xrandr 2>/dev/null | grep -o 'current [0-9]* x [0-9]*' | awk '{print $2"x"$4}'; }
 setmode() { # BREITE HÖHE – eigenen Modus anlegen und einschalten, den vorherigen eigenen Modus entfernen
@@ -94,16 +122,59 @@ apply() { # BREITExHÖHE wie von UTM gemeldet
     fi
   fi
   [ "$(cursize)" = "${w}x${h}" ] && return 0
-  setmode "$w" "$h" || return 1
+  merk "umschalten auf ${w}x${h} (UTM meldet $1) ..."
+  setmode "$w" "$h" || { merk "xrandr fehlgeschlagen"; return 1; }
+  merk "Modus steht, passe das WoW-Fenster an"
   sleep 0.4; fitwow
+  merk "fertig, Bildschirm ist $(cursize)"
+}
+
+# soll() – welche Auflösung bei gemeldeter Größe $1 richtig wäre (mit Leistungsmodus gerechnet)
+soll() {
+  local w=${1%x*} h=${1#*x} sc base
+  case "$w$h" in ''|*[!0-9]*) return 1;; esac
+  if [ -r "$RT/wow-scale" ]; then
+    read -r sc base < "$RT/wow-scale"
+    if [ "$base" = "$1" ] && printf '%s' "$sc" | grep -Eq '^0\.[0-9]{1,2}$'; then
+      w=$(awk -v w="$w" -v s="$sc" 'BEGIN{printf "%d", int(w*s/8)*8}')
+      h=$(awk -v h="$h" -v s="$sc" 'BEGIN{printf "%d", int(h*s/2)*2}')
+    fi
+  fi
+  echo "${w}x${h}"
 }
 
 agent
-last=$(head -1 "$S/modes" 2>/dev/null); pending=""; n=0
+last=$(head -1 "$S/modes" 2>/dev/null); pending=""; n=0; gleich=0
 [ -r "$RT/wow-scale" ] || { [ -n "$last" ] && [ "$last" != "$(cursize)" ] && pending="$last"; }
 while sleep 0.4; do
   p=$(head -1 "$S/modes" 2>/dev/null); [ -n "$p" ] || continue
-  if [ "$p" != "$last" ]; then last="$p"; pending="$p"; continue; fi      # erst handeln, wenn die Größe zweimal gleich gelesen wurde
-  if [ -n "$pending" ]; then apply "$pending"; pending=""; fi
-  n=$((n+1)); [ $((n % 12)) -eq 0 ] && agent
+  # Entprellung: erst handeln, wenn die Größe dreimal hintereinander gleich gelesen wurde.
+  if [ "$p" != "$last" ]; then last="$p"; pending="$p"; gleich=0; continue; fi
+  if [ -n "$pending" ]; then
+    gleich=$((gleich+1))
+    [ "$gleich" -lt 3 ] && continue
+    apply "$pending"; pending=""; gleich=0
+  fi
+  n=$((n+1))
+  [ $((n % 12)) -eq 0 ] && agent
+  # Selbstheilung (Fassung 9): alle ~4 s prüfen, ob Auflösung und Fenstergröße zusammenpassen.
+  # Nötig, weil nach dem Beenden von WoW der Leistungsmodus-Modus stehen bleiben kann, ohne dass
+  # UTM eine neue Größe meldet – vorher merkte das niemand und die VM blieb krumm.
+  if [ $((n % 10)) -eq 0 ]; then
+    # Liegengebliebene wow-scale aufräumen: WoW läuft nicht mehr, die Datei ist aber älter als
+    # 90 s (also nicht von einem gerade laufenden Start). Sonst hielte sie den kleinen Modus fest.
+    if [ -r "$RT/wow-scale" ] && ! pgrep -f 'C:\\WoW\\Wow.exe' >/dev/null; then
+      alter=$(( $(date +%s) - $(stat -c %Y "$RT/wow-scale" 2>/dev/null || echo 0) ))
+      if [ "$alter" -gt 90 ]; then
+        merk "wow-scale ist liegengeblieben (${alter}s alt, WoW läuft nicht) -> entfernt"
+        rm -f "$RT/wow-scale"
+      fi
+    fi
+    z=$(soll "$p") || continue
+    c=$(cursize)
+    if [ -n "$z" ] && [ -n "$c" ] && [ "$z" != "$c" ]; then
+      merk "Selbstheilung: Bildschirm ist $c, richtig wäre $z (UTM meldet $p)"
+      apply "$p"
+    fi
+  fi
 done
