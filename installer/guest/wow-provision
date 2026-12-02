@@ -31,6 +31,34 @@ id "$U" >/dev/null 2>&1 || fail "Benutzer $U fehlt"
 
 # ---------------------------------------------------------------- 1
 step 1 "Treiber und Systemdienste"
+# Schreibverzögerung entschärfen. Das Ubuntu-Abbild hängt / mit commit=30 ein: bis zu 30 Sekunden
+# geschriebene Daten stehen nur im Speicher. UTMs "Stop" ist ein Stromausfall, und Spieler schalten
+# die VM so ab, weil WoW langsam beendet. Mit commit=5 schrumpft der mögliche Verlust auf 5 Sekunden.
+# Erst live umstellen; nur wenn das greift, auch dauerhaft – und die neue fstab vorher prüfen.
+# Achtung: /proc/mounts zeigt "commit=" NUR, wenn der Wert vom Standard (5) abweicht. Fehlt die
+# Option, sind es bereits 5. Eine Prüfung auf "commit=5" schlägt deshalb immer fehl.
+_commit_jetzt() { grep ' / ' /proc/mounts | sed -n 's/.*[,(]commit=\([0-9][0-9]*\).*/\1/p'; }
+_c=$(_commit_jetzt)
+if [ -n "$_c" ] && [ "$_c" != "5" ]; then
+  if mount -o remount,commit=5 / 2>/dev/null && { _c2=$(_commit_jetzt); [ -z "$_c2" ] || [ "$_c2" = "5" ]; }; then
+    cp -a /etc/fstab "/etc/fstab.vor-wowmac" 2>/dev/null
+    awk '
+      /^[[:space:]]*#/ { print; next }
+      NF >= 4 && $2 == "/" {
+        if ($4 ~ /commit=[0-9]+/) { gsub(/commit=[0-9]+/, "commit=5", $4) } else { $4 = $4 ",commit=5" }
+        print; next
+      }
+      { print }
+    ' OFS='\t' /etc/fstab > /tmp/fstab.neu
+    if findmnt --verify --tab-file /tmp/fstab.neu >/dev/null 2>&1; then
+      cat /tmp/fstab.neu > /etc/fstab; sync
+      echo "commit=5 dauerhaft gesetzt"
+    else
+      echo "WARNUNG: neue fstab nicht plausibel - alte bleibt stehen"
+    fi
+    rm -f /tmp/fstab.neu
+  fi
+fi
 $APT install "linux-modules-extra-$(uname -r)" || true      # Tontreiber (snd-hda-intel) für den laufenden Kern
 modprobe snd-hda-intel 2>/dev/null || true
 for p in light-locker xfce4-screensaver; do                  # Sperrbildschirm waere eine Falle: der Benutzer hat kein Passwort
@@ -187,6 +215,16 @@ Exec=env WOW_SCALE=0.5 /usr/local/bin/wow-start
 Icon=applications-games
 Terminal=false
 E
+cat > "$H/Desktop/WoW beenden und VM aus.desktop" <<'E'
+[Desktop Entry]
+Type=Application
+Name=WoW beenden und VM aus
+Comment=Beendet Wine sofort, schreibt alles auf die Platte und fährt Linux herunter
+Exec=sh -c "wineserver -k; sleep 2; sync; systemctl poweroff || xfce4-session-logout --halt"
+Icon=system-shutdown
+Terminal=false
+Categories=System;
+E
 cat > "$H/Desktop/VM herunterfahren.desktop" <<'E'
 [Desktop Entry]
 Type=Application
@@ -196,7 +234,8 @@ Exec=sh -c "systemctl poweroff || xfce4-session-logout --halt"
 Icon=system-shutdown
 Terminal=false
 E
-chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop"
+chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" \
+         "$H/Desktop/VM herunterfahren.desktop" "$H/Desktop/WoW beenden und VM aus.desktop"
 # Xfce-Tastenkürzel abschalten (WoW braucht keins davon). Grund: Gibt man die Maus mit Ctrl+Option frei,
 # sieht die VM das Loslassen der Tasten nicht mehr – Ctrl+Alt bleiben für Linux „gedrückt“, und Spieltasten
 # werden zu Kürzeln: D -> Ctrl+Alt+D „Desktop anzeigen“ (WoW verschwindet), Pfeile -> Arbeitsfläche wechseln.
@@ -303,4 +342,17 @@ ls -la "$S/wow-icon.png" 2>/dev/null || echo "kein Symbol gefunden (Mac nimmt ei
 apt-get clean
 rm -f "$D"/*.deb "$D"/*.tar.gz "$D/$A"
 fstrim -a 2>/dev/null || true
+# Vor dem Fertigmelden: alles auf die Platte schreiben und die eigenen Dateien auf INHALT prüfen.
+# UTMs "Stop" ist ein Stromausfall; ohne sync bleiben gerade geschriebene Dateien mit 0 Bytes
+# zurück, mit korrektem Zeitstempel und korrekten Rechten. Genau so gingen am 11.11. und 02.12.
+# die Autostart-Einträge und Desktop-Symbole verloren, ohne dass es jemand bemerkte.
+sync
+_leer=""
+for _d in "$H/.config/autostart/wow-resize.desktop" "$H/.config/autostart/spice-vdagent.desktop" \
+          "$H/.config/systemd/user/wow-resize.service" "$H/Desktop/WoW.desktop" \
+          "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop"; do
+  [ -s "$_d" ] || _leer="$_leer $(basename "$_d")"
+done
+[ -z "$_leer" ] || fail "Diese Dateien blieben leer:$_leer. Bitte „Reparieren“ wiederholen und die VM danach über das Symbol „VM herunterfahren“ beenden, nicht über den Stopp-Knopf in UTM."
+sync
 st "FERTIG|$(date -Is)"

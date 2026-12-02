@@ -547,9 +547,27 @@ return "ok"' "$VM_NAME" >/dev/null 2>&1 && log "   UTM-Snapshot \"Frisch install
 }
 
 # Engine dauerhaft ablegen, Start-App(s) und Deinstallations-App bauen
+# Sucht eine schon vorhandene App dieses Namens: erst der vermerkte Pfad, dann ~/Applications,
+# dann /Applications (Nutzer verschieben Apps gern dorthin), zuletzt per Spotlight. Ohne das legt
+# eine Reparatur ein zweites Paar Apps samt zweitem Dock-Eintrag an (gesehen am 02.12.).
+find_existing_app() {   # NAME [VERMERKTER_PFAD]
+  local name=$1 merk=${2:-} p
+  [ -n "$merk" ] && [ -d "$merk" ] && { printf '%s' "$merk"; return 0; }
+  for p in "$APPS_DIR/$name.app" "/Applications/$name.app"; do
+    [ -d "$p" ] && { printf '%s' "$p"; return 0; }
+  done
+  p=$(mdfind "kMDItemFSName == '$name.app'" 2>/dev/null | head -1)
+  [ -n "$p" ] && [ -d "$p" ] && { printf '%s' "$p"; return 0; }
+  return 1
+}
+
 install_apps() {   # START-APP-INS-DOCK(0/1) LEISTUNGS-APP(0/1) [LEISTUNGS-APP-INS-DOCK(0/1), Standard wie Start-App]
   local dock=$1 perf=${2:-0} pdock=${3:-$1} icns="" ic_n="" ic_p="" f
-  local app="$APPS_DIR/$APP_NAME.app" un="$APPS_DIR/$UNINSTALLER_NAME.app" papp="$APPS_DIR/$APP_NAME Leistung.app"
+  # Vorhandene Apps am Ort belassen, an dem sie liegen – sonst entsteht ein zweites Paar.
+  local app un papp
+  app=$(find_existing_app "$APP_NAME" "$(state_get STARTER_APP)")   || app="$APPS_DIR/$APP_NAME.app"
+  un=$(find_existing_app "$UNINSTALLER_NAME" "$(state_get UNINSTALLER_APP)") || un="$APPS_DIR/$UNINSTALLER_NAME.app"
+  papp=$(find_existing_app "$APP_NAME Leistung" "$(state_get PERF_APP)")     || papp="$APPS_DIR/$APP_NAME Leistung.app"
   mkdir -p "$APPS_DIR" "$SUPPORT/app"
   if [ "$HERE" != "$SUPPORT/app/installer" ]; then
     rm -rf "$SUPPORT/app.neu"; mkdir -p "$SUPPORT/app.neu"
@@ -627,9 +645,18 @@ vm_start() {   # startet die VM; ein zweiter Versuch, falls UTM dabei abstuerzt 
     case "$(vm_status "$vm")" in started|starting) return 0;; esac
     err=$(utm_osa 'start virtual machine named (item 1 of argv)' "$vm" 2>&1 >/dev/null) && return 0
     log "   Start-Versuch $try: $err"
-    case "$err" in *-609*|*"Connection is invalid"*|*-1708*|*-1712*) sleep 5; continue;; esac
+    # -1712 ein zweites Mal zu versuchen kostet nur weitere zwei Minuten Zeitüberschreitung.
+    case "$err" in *-1712*|*"AppleEvent timed out"*) break;; esac
+    case "$err" in *-609*|*"Connection is invalid"*|*-1708*) sleep 5; continue;; esac
     break
   done
+  # Zwei Fehlerbilder, die am 02.12. je eine Stunde gekostet haben, bekommen Klartext statt QEMU-Rohzeile.
+  case "$err" in
+    *"Operation not permitted"*|*"virtio-9p"*|*fsdev*)
+      die "UTM darf nicht mehr auf deinen WoW-Ordner zugreifen, deshalb startet die VM nicht. So holst du den Zugriff zurück: UTM öffnen, die VM „$vm“ auswählen (sie muss gestoppt sein), auf Bearbeiten gehen, links „Sharing“ wählen und bei „Path“ auf „Browse…“ denselben Ordner noch einmal auswählen, dann „Save“. Hinweis: „Festplattenvollzugriff“ in den Systemeinstellungen hilft hier NICHT – UTM aus dem App Store erreicht einen Ordner nur über die Auswahl im Dateidialog.";;
+    *-1712*|*"AppleEvent timed out"*)
+      die "UTM antwortet nicht auf Steuerbefehle. Das passiert meist, wenn in UTM ein Fenster oder eine Rückfrage offen ist – oder wenn die VM bereits läuft. Bitte UTM ganz beenden (Cmd-Q), die VM NICHT selbst starten und dann erneut reparieren; der Installer startet beides selbst.";;
+  esac
   die "Die VM startet nicht: $(printf '%s' "$err" | sed 's/.*QEMU error: //' | cut -c1-300)"
 }
 
@@ -646,7 +673,7 @@ vm_poweroff() {
 # Wartet auf die Einrichtung im Gast. $1 = Anzahl START-Zeilen, die schon vorher in der Statusdatei standen.
 wait_provision() {
   local before=${1:-} t0 el s last n tot txt L done_n tot_p frac starts
-  local sig="" sig_prev="" sig_t sig_check plog
+  local sig="" sig_prev="" sig_t sig_check plog laststart lt frisch
   t0=$(date +%s); sig_t=$t0; sig_check=$t0
   while :; do
     el=$(( $(date +%s) - t0 ))
@@ -671,7 +698,17 @@ wait_provision() {
     if vm_agent_ok "$VM_NAME"; then
       s=$(guest_read "$VM_NAME" /var/lib/wow-mac/status)
       starts=$(printf '%s\n' "$s" | grep -c '^START|')
-      if [ -n "$s" ] && { [ -z "$before" ] || [ "$starts" -gt "$before" ]; }; then
+      # Am 02.12. meldete die Reparatur "abgeschlossen", obwohl die Statuszeilen des Laufs nie auf
+      # der Platte landeten (hartes Ausschalten, verzögertes Schreiben): gelesen wurde ein FERTIG
+      # von drei Wochen zuvor. Deshalb zählt nicht nur die Anzahl der START-Zeilen, sondern auch,
+      # ob die letzte davon aus dieser Sitzung stammt.
+      laststart=$(printf '%s\n' "$s" | grep '^START|' | tail -1 | cut -d'|' -f2)
+      frisch=0
+      if [ -n "$laststart" ]; then
+        lt=$(date -j -f '%Y-%m-%dT%H:%M:%S' "$(printf '%s' "$laststart" | cut -c1-19)" +%s 2>/dev/null)
+        [ -n "$lt" ] && [ "$lt" -ge "$(( t0 - 120 ))" ] && frisch=1
+      fi
+      if [ -n "$s" ] && { [ -z "$before" ] || [ "$starts" -gt "$before" ]; } && [ "$frisch" = 1 ]; then
         last=$(printf '%s\n' "$s" | grep -v '^WARNUNG|' | tail -1)
         case "$last" in
           FERTIG*) detail "Einrichtung in der VM abgeschlossen" 100; return 0;;
