@@ -703,10 +703,16 @@ wait_provision() {
       # von drei Wochen zuvor. Deshalb zählt nicht nur die Anzahl der START-Zeilen, sondern auch,
       # ob die letzte davon aus dieser Sitzung stammt.
       laststart=$(printf '%s\n' "$s" | grep '^START|' | tail -1 | cut -d'|' -f2)
-      frisch=0
+      # Im Zweifel durchlassen, nicht blockieren: lässt sich der Zeitstempel nicht lesen, gilt der
+      # Lauf als frisch. Sonst wartet der Installer auf eine Bedingung, die nie eintreten kann.
+      # date -j -f ist BSD (macOS), date -d ist GNU (Linux) - der Installer läuft auf beiden.
+      frisch=1
       if [ -n "$laststart" ]; then
-        lt=$(date -j -f '%Y-%m-%dT%H:%M:%S' "$(printf '%s' "$laststart" | cut -c1-19)" +%s 2>/dev/null)
-        [ -n "$lt" ] && [ "$lt" -ge "$(( t0 - 120 ))" ] && frisch=1
+        lt=$(date -j -f '%Y-%m-%dT%H:%M:%S' "$(printf '%s' "$laststart" | cut -c1-19)" +%s 2>/dev/null) \
+           || lt=$(date -d "$laststart" +%s 2>/dev/null) || lt=""
+        if [ -n "$lt" ]; then
+          [ "$lt" -ge "$(( t0 - 120 ))" ] && frisch=1 || frisch=0
+        fi
       fi
       if [ -n "$s" ] && { [ -z "$before" ] || [ "$starts" -gt "$before" ]; } && [ "$frisch" = 1 ]; then
         last=$(printf '%s\n' "$s" | grep -v '^WARNUNG|' | tail -1)
