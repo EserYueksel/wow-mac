@@ -1,9 +1,16 @@
 name: Release-App bauen
 # Läuft, sobald auf GitHub ein Release veröffentlicht wird: baut "WoW-Mac Installer.app"
 # (mit den Installer-Dateien im Bundle) und hängt sie als ZIP an das Release.
+# Zusätzlich von Hand auslösbar: Am 02.12.2026 wurde das Ereignis beim Veröffentlichen von v1.3.2
+# nicht ausgelöst, das Release blieb ohne ZIP, und es gab keinen Weg, den Bau nachzuholen.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag des Releases, an das angehängt wird (z. B. v1.3.2)"
+        required: true
 permissions:
   contents: write
 jobs:
@@ -21,4 +28,4 @@ jobs:
       - name: An das Release anhängen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/WoW-Mac-Installer.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name || inputs.tag }}" dist/WoW-Mac-Installer.zip --clobber
