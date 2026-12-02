@@ -1,7 +1,7 @@
 #!/bin/bash
 # common.sh – gemeinsame Werte und Hilfsfunktionen des WoW-Mac-Installers (macOS, /bin/bash 3.2).
 
-WOWMAC_VERSION="1.3.1"
+WOWMAC_VERSION="1.3.2"
 
 # ---- feste, getestete Versionen (Prüfsummen von den offiziellen Release-Seiten) ----
 UTM_MIN_VERSION="5.0.0"
@@ -132,7 +132,11 @@ return "ok"' "$vm" "$prog" "$@" >/dev/null 2>&1
 guest_put() {
   local vm=$1 src=$2 dst=$3 b t i
   b=$(base64 < "$src" | tr -d '\n')
-  guest_exec "$vm" /bin/sh -c 'printf "%s" "$1" | base64 -d > "$2.neu" && chmod 755 "$2.neu" && mv -f "$2.neu" "$2"' sh "$b" "$dst" || return 1
+  # sync ist hier nicht optional: UTMs "Stop" ist ein Stromausfall, und das Dateisystem der VM
+  # schreibt verzögert. Ohne sync überlebt eine gerade geschriebene Datei das Ausschalten nicht –
+  # sie bleibt mit 0 Bytes zurück, während Zeitstempel und Rechte stimmen. Die Prüfung unten
+  # liest sonst den Seitencache und meldet Erfolg für etwas, das nie auf der Platte landet.
+  guest_exec "$vm" /bin/sh -c 'printf "%s" "$1" | base64 -d > "$2.neu" && chmod 755 "$2.neu" && mv -f "$2.neu" "$2" && sync' sh "$b" "$dst" || return 1
   t=$(mktemp /tmp/wowmac-put.XXXXXX) || return 1
   for i in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
