@@ -22,7 +22,9 @@ for f in $SHELL_FILES; do /bin/bash -n "$f" && echo "Syntax ok: $f"; done
 echo "== 2. ShellCheck"
 if command -v shellcheck >/dev/null; then
   # shellcheck disable=SC2086
-  if ! shellcheck -x $SHELL_FILES; then echo "ShellCheck meldet Befunde – bitte beheben (oder begründet per Direktive ausnehmen)."; exit 1; fi
+  # -S warning: Warnungen und Fehler müssen weg; Hinweise (info/style) unterscheiden sich je ShellCheck-Version
+  # (0.9 auf Ubuntu 24.04, 0.11 per brew) und würden den Lauf sonst mal hier, mal dort brechen.
+  if ! shellcheck -x -S warning $SHELL_FILES; then echo "ShellCheck meldet Befunde – bitte beheben (oder begründet per Direktive ausnehmen)."; exit 1; fi
   echo "ShellCheck ok ($(shellcheck --version | sed -n 's/^version: //p'))"
 else
   echo "shellcheck nicht installiert – übersprungen (lokal: brew install shellcheck / apt install shellcheck)"

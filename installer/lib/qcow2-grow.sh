@@ -20,11 +20,11 @@ w() {
   printf "$fmt" | dd of="$IMG" bs=1 seek="$off" conv=notrunc 2>/dev/null || die "Schreibfehler bei $off"
 }
 
-[ -f "$IMG" ] && [ -w "$IMG" ] || die "$IMG nicht vorhanden oder nicht beschreibbar"
+{ [ -f "$IMG" ] && [ -w "$IMG" ]; } || die "$IMG nicht vorhanden oder nicht beschreibbar"
 [ "$(od -v -An -tx1 -N 4 "$IMG" | tr -d ' \n')" = "514649fb" ] || die "kein qcow2-Abbild"
 ver=$(u 4 4);            [ "$ver" = 2 ] || [ "$ver" = 3 ] || die "qcow2-Version $ver nicht unterstützt"
 [ "$(u 8 8)" = 0 ] || die "Abbild mit Backing-File nicht unterstützt"
-cb=$(u 4 20);            [ "$cb" -ge 9 ] && [ "$cb" -le 21 ] || die "cluster_bits $cb ungültig"
+cb=$(u 4 20);            { [ "$cb" -ge 9 ] && [ "$cb" -le 21 ]; } || die "cluster_bits $cb ungültig"
 size=$(u 8 24)
 [ "$(u 4 32)" = 0 ] || die "verschluesselte Abbilder nicht unterstützt"
 l1=$(u 4 36); l1off=$(u 8 40)
@@ -48,5 +48,5 @@ if [ "$need" -gt "$l1" ]; then
   w 4 36 "$need"
 fi
 w 8 24 "$new"
-[ "$(u 8 24)" = "$new" ] && [ "$(u 4 36)" -ge "$need" ] || die "Prüfung nach dem Schreiben fehlgeschlagen"
+{ [ "$(u 8 24)" = "$new" ] && [ "$(u 4 36)" -ge "$need" ]; } || die "Prüfung nach dem Schreiben fehlgeschlagen"
 echo "qcow2-grow: $((size/1024/1024)) MiB -> $((new/1024/1024)) MiB (L1 $l1 -> $(u 4 36))"

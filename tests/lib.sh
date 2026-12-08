@@ -41,7 +41,8 @@ t_fails() {
   if "$@" >/dev/null 2>&1; then _t_report fail "$d" "Befehl lief durch, sollte aber scheitern: $*"; else _t_report ok "$d"; fi
 }
 t_match() {
-  if printf '%s' "$2" | grep -Eq -- "$1"; then _t_report ok "${3:-enthält $1}"
+  # grep liest alles (kein -q): sonst bricht printf mit "Broken pipe" ab, sobald grep früh fündig wird
+  if printf '%s\n' "$2" | grep -E -- "$1" >/dev/null 2>&1; then _t_report ok "${3:-enthält $1}"
   else _t_report fail "${3:-enthält $1}" "Muster [$1] fehlt in: [$(printf '%s' "$2" | head -c 300)]"; fi
 }
 t_skip() { _t_report skip "$1"; }

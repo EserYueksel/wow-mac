@@ -65,7 +65,7 @@ Alles zwischen Mac und VM läuft über den **UTM-Gastagenten** (`qemu-guest-agen
 - **Nichts im Spielordner löschen**, `Config.wtf` nur bei beendetem Spiel ändern, nur Grafik-/FPS-Schlüssel. `WTF/Account` ist tabu, auch im `doctor`.
 - **Nur offizielle Quellen** mit festen Prüfsummen (`constants.sh`): UTM, Ubuntu-Cloud-Image, Hangover; DXVK beim Linux-Installer.
 - **Meldungen auf Deutsch, Klartext statt Rohfehler.** Ein QEMU-Fehler wird übersetzt (`vm_start`: verlorener Ordnerzugriff, UTM antwortet nicht). Typografische Anführungszeichen sind gewollt (`.shellcheckrc` nimmt SC1111 aus).
-- **ShellCheck muss sauber sein** (`tools/ci-check.sh` bricht sonst ab). Ausnahmen nur per `# shellcheck disable=…` mit Begründung in derselben Zeile.
+- **ShellCheck muss sauber sein** (`tools/ci-check.sh` bricht bei Warnungen und Fehlern ab; Hinweise der Stufe info/style sind beratend, weil sie sich je Version unterscheiden). Ausnahmen nur per `# shellcheck disable=…` mit Begründung in derselben Zeile.
 - **Versionen:** `WOWMAC_VERSION` in `lib/constants.sh` und `WOWMAC_GUEST_VERSION` in `guest/wow-common.sh` müssen gleich sein (prüft `tests/t-guest-common.sh`); der Linux-Installer hat seine eigene `WOWLINUX_VERSION`. Jedes Gast-Skript antwortet auf `--version`.
 - **Keine Servernamen** im Repo (der Installer ist für jeden 3.3.5a-Server).
 - Kommentare erklären das **Warum** und nennen das Datum, an dem ein Fehlerbild auftrat – Fassungsnummern in Kommentaren gibt es nicht mehr, die Versionsgeschichte steht in der README unter „Änderungen“.

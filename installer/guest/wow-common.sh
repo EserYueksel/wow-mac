@@ -49,7 +49,9 @@ wow_log_open() {   # NAME [append] – legt ~/wow-logs/NAME.log an (leert sie, a
   WOW_LOG="$WOW_LOGDIR/$1.log"
   [ "${2:-}" = append ] || : > "$WOW_LOG" 2>/dev/null
 }
-wow_log() { [ -n "$WOW_LOG" ] && printf '%s %s\n' "$(date '+%H:%M:%S.%3N')" "$*" >> "$WOW_LOG" 2>/dev/null; return 0; }
+# Zeitstempel mit Millisekunden (GNU date in der VM); BSD date (macOS, nur in den Prüfungen) kennt %N nicht
+case "$(date '+%N' 2>/dev/null)" in *N*|'') WOW_TS_FMT='+%H:%M:%S';; *) WOW_TS_FMT='+%H:%M:%S.%3N';; esac
+wow_log() { [ -n "$WOW_LOG" ] && printf '%s %s\n' "$(date "$WOW_TS_FMT")" "$*" >> "$WOW_LOG" 2>/dev/null; return 0; }
 wow_logs_prune() {   # PRÄFIX ANZAHL – nur die neuesten ANZAHL Protokolle PRÄFIX*.log behalten
   local f
   # shellcheck disable=SC2012   # eigene Dateinamen ohne Leerzeichen; ls -t ist auf GNU und BSD gleich
@@ -71,9 +73,10 @@ instances_count() {   # lebende Instanzen (verwaiste Einträge, deren Prozess fe
   done
   echo "$n"
 }
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }   # GNU, sonst BSD (Prüfungen auf macOS)
 start_too_recent() {   # 0 = der letzte Start ist jünger als WOW_START_DEBOUNCE_S Sekunden
   [ -e "$WOW_LASTSTART_FILE" ] || return 1
-  [ $(( $(date +%s) - $(stat -c %Y "$WOW_LASTSTART_FILE" 2>/dev/null || echo 0) )) -lt "$WOW_START_DEBOUNCE_S" ]
+  [ $(( $(date +%s) - $(file_mtime "$WOW_LASTSTART_FILE") )) -lt "$WOW_START_DEBOUNCE_S" ]
 }
 
 # ---- Bildschirm ----

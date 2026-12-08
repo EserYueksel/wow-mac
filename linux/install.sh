@@ -44,10 +44,16 @@ kbd_code() {
     *)  echo 00000407;;
   esac
 }
-# set_cfg DATEI SCHLÜSSEL WERT – eine SET-Zeile in Config.wtf setzen oder anhängen
+# set_cfg DATEI SCHLÜSSEL WERT – eine SET-Zeile in Config.wtf setzen oder anhängen (ohne sed -i: GNU und BSD gleich)
 set_cfg() {
-  if grep -q "^SET $2 " "$1"; then sed -i "s|^SET $2 .*|SET $2 \"$3\"|" "$1"; else printf 'SET %s "%s"\n' "$2" "$3" >> "$1"; fi
+  local f=$1 k=$2 v=$3
+  if grep -q "^SET $k " "$f"; then
+    awk -v k="$k" -v v="$v" '$1 == "SET" && $2 == k { print "SET " k " \"" v "\""; next } { print }' "$f" > "$f.neu" && mv -f "$f.neu" "$f"
+  else
+    printf 'SET %s "%s"\n' "$k" "$v" >> "$f"
+  fi
 }
+file_size() { stat -c%s "$1" 2>/dev/null || stat -f%z "$1" 2>/dev/null || echo 0; }   # GNU, sonst BSD (Prüfungen auf macOS)
 # find_game_dir – Ordner mit Wow.exe im Persönlichen Ordner (leer, wenn keiner)
 find_game_dir() {
   local f
@@ -66,7 +72,7 @@ $dup"; rc=1
     f="${m%%:*}"; want="${m##*:}"
     p="$(find "$d/Data" -maxdepth 1 -iname "$f" 2>/dev/null | head -1)"
     if [ -z "$p" ]; then warn "Data/$f fehlt."; rc=1
-    else have="$(stat -c%s "$p")"; [ "$have" -ge "$want" ] || { warn "Data/$f ist mit $have Bytes kleiner als üblich ($want) – vermutlich unvollständig kopiert."; rc=1; }; fi
+    else have="$(file_size "$p")"; [ "$have" -ge "$want" ] || { warn "Data/$f ist mit $have Bytes kleiner als üblich ($want) – vermutlich unvollständig kopiert."; rc=1; }; fi
   done
   return $rc
 }
