@@ -49,8 +49,9 @@ wow_log_open() {   # NAME [append] – legt ~/wow-logs/NAME.log an (leert sie, a
   WOW_LOG="$WOW_LOGDIR/$1.log"
   [ "${2:-}" = append ] || : > "$WOW_LOG" 2>/dev/null
 }
-# Zeitstempel mit Millisekunden (GNU date in der VM); BSD date (macOS, nur in den Prüfungen) kennt %N nicht
-case "$(date '+%N' 2>/dev/null)" in *N*|'') WOW_TS_FMT='+%H:%M:%S';; *) WOW_TS_FMT='+%H:%M:%S.%3N';; esac
+# Zeitstempel mit Millisekunden (GNU date in der VM). BSD date (macOS, nur in den Prüfungen) kennt die
+# Breitenangabe %3N nicht und schreibt "3N" – dann ohne Millisekunden.
+case "$(date '+%H:%M:%S.%3N' 2>/dev/null)" in *[!0-9:.]*|'') WOW_TS_FMT='+%H:%M:%S';; *) WOW_TS_FMT='+%H:%M:%S.%3N';; esac
 wow_log() { [ -n "$WOW_LOG" ] && printf '%s %s\n' "$(date "$WOW_TS_FMT")" "$*" >> "$WOW_LOG" 2>/dev/null; return 0; }
 wow_logs_prune() {   # PRÄFIX ANZAHL – nur die neuesten ANZAHL Protokolle PRÄFIX*.log behalten
   local f
