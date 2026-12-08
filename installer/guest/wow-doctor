@@ -16,7 +16,7 @@ sec() { printf '\n== %s\n' "$*"; }
 {
   echo "wow-doctor $WOWMAC_GUEST_VERSION – $(date -Is) – $(hostname)"
   sec "Versionen"
-  for f in /usr/local/bin/wow-start /usr/local/bin/wow-launch /usr/local/bin/wow-resize /usr/local/bin/wow-maus-reparieren /usr/local/sbin/wow-provision; do
+  for f in /usr/local/bin/wow-start /usr/local/bin/wow-launch /usr/local/bin/wow-resize /usr/local/bin/wow-maus-reparieren /usr/local/bin/wow-desktop-trust /usr/local/sbin/wow-provision; do
     printf '%-22s %s  (%s Bytes)\n' "$(basename "$f")" "$("$f" --version 2>/dev/null || echo fehlt)" "$(stat -c %s "$f" 2>/dev/null || echo 0)"
   done
   echo "Hangover: $(dpkg-query -W -f='${Package} ${Version}\n' 'hangover-*' 2>/dev/null | tr '\n' ';')"
@@ -55,6 +55,17 @@ sec() { printf '\n== %s\n' "$*"; }
   journalctl -u wow-tastenwaechter -n 5 --no-pager -o cat 2>/dev/null
   sec "Autostart-Dateien (0 Bytes = verloren beim harten Ausschalten)"
   ls -la "$H/.config/autostart/" "$H/.config/systemd/user/wow-resize.service" "$H/Desktop/" 2>/dev/null
+  echo "-- Desktop-Symbole: Prüfsumme gemerkt (xfdesktop fragt sonst 'Nicht vertrauenswürdiger Anwendungsstarter'):"
+  _ifs=$IFS; IFS='|'
+  # shellcheck disable=SC2086   # Liste an den Strichen zerlegen
+  for n in $WOW_DESKTOP_LAUNCHERS; do
+    IFS=$_ifs
+    [ -f "$H/Desktop/$n" ] || { echo "   $n: FEHLT"; continue; }
+    _m=$(asuser gio info -a metadata::xfce-exe-checksum "$H/Desktop/$n" 2>/dev/null | sed -n 's/.*xfce-exe-checksum: //p')
+    if [ "$_m" = "$(file_sha256 "$H/Desktop/$n")" ]; then echo "   $n: ok"; else echo "   $n: nicht gekennzeichnet (${_m:-kein Eintrag})"; fi
+  done
+  IFS=$_ifs
+  echo "-- desktop-trust.log (letzte 5 Zeilen):"; tail -5 "$H/wow-logs/desktop-trust.log" 2>/dev/null
   sec "Einrichtung"
   tail -5 /var/lib/wow-mac/status 2>/dev/null
   tail -8 /var/log/wow-provision.log 2>/dev/null

@@ -17,6 +17,7 @@ install.sh  ─► WoW-Mac Installer.app  │
                    │  wait_provision (lib/guest.sh) ◄──────────────│  /var/lib/wow-mac/status (SCHRITT|…, FERTIG)
                    ▼                                               │
              Start-Apps (lib/apps.sh, osacompile) ─ starten die VM │  Desktop-Symbole ─► wow-start (Spieler)
+               (VM läuft schon: Frage „WoW starten?“ ─► wow-launch) │     wow-desktop-trust: Symbole gelten als sicher
                                                                    │     wow-resize (Sitzung): Auflösung = UTM-Fenster
              repair: guest_put_all + wow-provision erneut          │     wow-tastenwaechter (root): hängende Tasten
              doctor: Mac-Teil + wow-doctor aus der VM              │     wow-maus-reparieren, wow-doctor
@@ -47,6 +48,7 @@ Alles zwischen Mac und VM läuft über den **UTM-Gastagenten** (`qemu-guest-agen
 | `installer/guest/wow-resize` | Auflösung der VM = Größe des UTM-Fensters; Platzhalter-Agent; Selbstheilung |
 | `installer/guest/wow-maus-reparieren` | Tastenzustand protokollieren, Tasten lösen (Desktop-Symbol „Maus reparieren“) |
 | `installer/guest/wow-doctor` | Diagnosebericht der VM nach `/var/lib/wow-mac/doctor.txt` (holt `wowmac.sh doctor`) |
+| `installer/guest/wow-desktop-trust` | Desktop-Symbole für xfdesktop als vertrauenswürdig kennzeichnen (GIO-Prüfsumme); Autostart und nach `wow-provision` |
 | `installer/guest/wow-tastenwaechter` | Python, root: löst hängende Ctrl/Alt/Cmd nach dem Verlassen der VM |
 | `installer/guest/user-data.tpl` | cloud-init-Vorlage; Platzhalter füllt `lib/seed.sh` |
 | `installer/apps/*.applescript` | Installer-App, Start-App, Deinstallations-App; `progress.applescript.inc` wird angehängt |

@@ -48,6 +48,7 @@ wow-start:/usr/local/bin/wow-start
 wow-launch:/usr/local/bin/wow-launch
 wow-resize:/usr/local/bin/wow-resize
 wow-maus-reparieren:/usr/local/bin/wow-maus-reparieren
+wow-desktop-trust:/usr/local/bin/wow-desktop-trust
 wow-doctor:/usr/local/sbin/wow-doctor
 wow-tastenwaechter:/usr/local/sbin/wow-tastenwaechter"
 

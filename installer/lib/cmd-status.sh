@@ -29,10 +29,13 @@ do_selftest() {   # [ORDNER] [QUELLSYMBOL]
   cmp -s "$d/leistung.icns" "$a/Contents/Resources/applet.icns" || { echo "FEHLER: applet.icns nicht ersetzt"; return 1; }
   codesign -v "$a" 2>/dev/null || { echo "FEHLER: Signatur ungültig"; return 1; }
   osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'property vmName : "WoW-Linux"' || { echo "FEHLER: VM-Name fehlt im Starter"; return 1; }
-  # Ab 1.3.0 startet die App nur die VM: WoW startet der Spieler in der VM, und es wird nicht
-  # automatisch ins Vollbild geschaltet. Beides hier festnageln, damit es nicht zurückrutscht.
-  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'wow-launch' && { echo "FEHLER: Starter ruft wow-launch auf (soll nur die VM starten)"; return 1; }
-  osadecompile "$a/Contents/Resources/Scripts/main.scpt" | grep -q 'AXFullScreen' && { echo "FEHLER: Starter schaltet automatisch ins Vollbild"; return 1; }
+  # Ab 1.3.0 startet die App beim ersten Klick nur die VM und schaltet nicht ins Vollbild; ab 1.4.0 fragt sie
+  # bei laufender VM, ob (noch) ein WoW gestartet werden soll – nie ohne Frage. Hier festnageln.
+  local scpt; scpt=$(osadecompile "$a/Contents/Resources/Scripts/main.scpt")
+  case "$scpt" in *AXFullScreen*) echo "FEHLER: Starter schaltet automatisch ins Vollbild"; return 1;; esac
+  case "$scpt" in *"Nur VM zeigen"*) ;; *) echo "FEHLER: Starter fragt nicht, bevor er WoW startet"; return 1;; esac
+  case "$scpt" in *"/usr/local/bin/wow-launch"*launchScale*) ;; *) echo "FEHLER: Starter startet WoW nicht über wow-launch mit der Skalierung"; return 1;; esac
+  case "$scpt" in *'property launchScale : "0.5"'*) ;; *) echo "FEHLER: Skalierung nicht in die App übernommen"; return 1;; esac
   [ "$(app_version "$a")" = "$WOWMAC_VERSION" ] || { echo "FEHLER: WoWMacVersion in der App fehlt oder stimmt nicht"; return 1; }
   # Startdaten der VM: Vorlage muss sich ohne Rest ausfüllen lassen (alle Gast-Dateien vorhanden)
   LOCALE=de_DE.UTF-8 TZ_NAME=Europe/Berlin XKB_L=de XKB_V=mac LANGPACK="  - language-pack-de" WINE_KBD=00000407 \

@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 
 SHELL_FILES="install.sh installer/wowmac.sh installer/lib/*.sh installer/build-installer-app.sh
 installer/guest/wow-common.sh installer/guest/wow-start installer/guest/wow-launch installer/guest/wow-resize
-installer/guest/wow-provision installer/guest/wow-maus-reparieren installer/guest/wow-doctor
+installer/guest/wow-provision installer/guest/wow-maus-reparieren installer/guest/wow-doctor installer/guest/wow-desktop-trust
 tools/ci-check.sh tools/tasten-fix.sh linux/install.sh linux/uninstall.sh tests/run.sh tests/lib.sh tests/t-*.sh"
 
 echo "== 1. Bash-Syntax"

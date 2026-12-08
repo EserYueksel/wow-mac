@@ -66,6 +66,24 @@ wow_logs_prune() {   # PRÄFIX ANZAHL – nur die neuesten ANZAHL Protokolle PR�
 # ---- Läuft WoW? ----
 wow_running() { pgrep -f "$WOW_PROC_PATTERN" >/dev/null 2>&1; }
 
+# ---- Desktop-Symbole ----
+# xfdesktop (ab Xfce 4.18) fragt bei jedem Klick „Nicht vertrauenswürdiger Anwendungsstarter“, solange eine
+# .desktop-Datei nicht ausführbar ist oder ihre gemerkte Prüfsumme nicht zum Inhalt passt – also nach jedem
+# „Reparieren“, das die Dateien neu schreibt. Gemerkt wird die SHA-256 des Inhalts als GIO-Metadatum
+# metadata::xfce-exe-checksum (so setzt es libxfce4util xfce_g_file_set_trusted, der Knopf „Als sicher
+# kennzeichnen“). gio braucht dafür den Sitzungsbus (gvfs), also den Spieler-Benutzer in seiner Sitzung.
+# shellcheck disable=SC2034   # wow-provision und wow-desktop-trust lesen die Liste
+WOW_DESKTOP_LAUNCHERS="WoW.desktop|WoW Leistung.desktop|WoW beenden und VM aus.desktop|Maus reparieren.desktop|VM herunterfahren.desktop"
+file_sha256() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1" 2>/dev/null; } | cut -c1-64; }   # GNU, sonst macOS (Prüfungen)
+desktop_trust() {   # DATEI – ausführbar machen und die Prüfsumme als Vertrauensmerkmal eintragen
+  local f=$1 sum
+  [ -f "$f" ] || return 1
+  chmod +x "$f" 2>/dev/null
+  sum=$(file_sha256 "$f")
+  [ ${#sum} -eq 64 ] || return 1
+  gio set -t string "$f" metadata::xfce-exe-checksum "$sum"
+}
+
 # ---- Instanzen: jede wow-start-Instanz meldet sich an, damit die letzte den Bildschirm zurückstellt ----
 instances_register()   { mkdir -p "$WOW_INSTANCES_DIR" && : > "$WOW_INSTANCES_DIR/$$"; }
 instances_unregister() { rm -f "$WOW_INSTANCES_DIR/$$"; }

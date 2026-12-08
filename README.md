@@ -107,12 +107,12 @@ Dass WoW nicht von allein startet, ist Absicht: so steht die Auflösung fest, be
 
 | | |
 |---|---|
-| VM starten | Start-App im Dock |
+| VM starten | Start-App im Dock (läuft die VM schon, fragt die App, ob sie ein WoW starten soll) |
 | WoW starten | in der VM: Symbol „World of Warcraft“ bzw. „World of Warcraft (Leistung)“ |
 | Vollbild | **ctrl-cmd-F** (oder grüner Knopf links oben) |
 | Linux herunterfahren | in der VM: Symbol „VM herunterfahren“ |
 | Maus fangen / freigeben | ins Spiel klicken / **Ctrl + Option** |
-| Mehrere Instanzen | das Symbol „World of Warcraft“ einfach noch einmal anklicken – jeder Klick startet ein weiteres WoW (wie unter Windows). Zwischen den Fenstern wechselt **Wahltaste + Tab** (Alt+Tab in der VM). Der Leistungsmodus gehört der ersten Instanz; die letzte stellt den Bildschirm zurück |
+| Mehrere Instanzen | die **Start-App im Dock noch einmal anklicken** → „WoW starten“ – jeder Klick startet ein weiteres WoW (wie unter Windows; die „… Leistung“-App entsprechend im Leistungsmodus). Das geht auch, während das erste WoW den Linux-Desktop verdeckt; ist der Desktop sichtbar, tut es auch das Symbol „World of Warcraft“. Zwischen den Fenstern wechselt **Wahltaste + Tab** (Alt+Tab in der VM). Der Leistungsmodus gehört der ersten Instanz; die letzte stellt den Bildschirm zurück |
 | Linksklick klemmt | Symbol **„Maus reparieren“** in der VM (per Rechtsklick → Öffnen): protokolliert den Tastenzustand nach `~/wow-logs/maus-*.log` und löst alle Tasten |
 | Beenden | im Spiel **Esc → Spiel beenden** (nicht das UTM-Fenster schließen) – oder Symbol **„WoW beenden und VM aus“** |
 | Vollbild verlassen | **Ctrl + Option**, dann mit der Maus an den oberen Rand → grüner Knopf (oder Menü „View → Exit Full Screen“) |
@@ -171,6 +171,8 @@ Den Faktor kann man in der VM in `~/.config/wow-mac.conf` festlegen (`WOW_SCALE=
 13. **Die VM startet nicht, QEMU meldet `Operation not permitted`** – UTM hat den Zugriff auf den Spielordner verloren, etwa nach einem Systemupdate. In UTM bei gestoppter VM: Bearbeiten → **Sharing** → bei **Path** auf **Browse…**, denselben Ordner erneut auswählen, **Save**. „Festplattenvollzugriff“ in den Systemeinstellungen hilft **nicht**: UTM aus dem App Store erreicht einen Ordner ausschließlich über die Auswahl im Dateidialog.
 14. **„Reparieren“ bleibt beim Punkt „VM starten“ hängen** – UTM nimmt keine Steuerbefehle an, solange ein Fenster oder eine Rückfrage offen ist oder die VM schon läuft. UTM ganz beenden (⌘Q), die VM **nicht** selbst starten, dann reparieren; der Installer startet beides selbst. Steht die VM nach zwei Minuten immer noch auf „Stopped“, hat UTM den Start abgelehnt und zeigt den Grund in seinem Fenster – fast immer Punkt 13 (seit 1.4.0 sagt der Installer das auch so).
 15. **Die VM bleibt nach dem Spielen in einer kleinen Auflösung** – bis 1.2.0 blieb der Modus des Leistungsmodus stehen, wenn ihn WoW beim Beenden nicht zurückstellte. Ab 1.3.0 zieht `wow-resize` das innerhalb weniger Sekunden selbst zurück („Reparieren“ genügt).
+16. **Beim Klick auf ein Desktop-Symbol fragt Xfce „Nicht vertrauenswürdiger Anwendungsstarter“** – Xfce merkt sich je Symbol eine Prüfsumme; nach „Reparieren“ (neu geschriebene Datei) passte sie bis 1.3.2 nicht mehr. Einmal **„Als sicher kennzeichnen und starten“** klicken, dann ist Ruhe. Ab 1.4.0 kennzeichnet `wow-desktop-trust` die Symbole selbst – beim Anmelden und nach jedem Reparieren.
+17. **Zweite WoW-Instanz, aber das erste WoW verdeckt den Linux-Desktop** – die Start-App im Dock noch einmal anklicken → **„WoW starten“** (ab 1.4.0). Zwischen den Fenstern wechselt Wahltaste + Tab.
 
 ## Diagnose
 
@@ -188,7 +190,7 @@ Die Zeile aus [Variante A](#variante-a--eine-zeile-im-terminal-empfohlen) erneut
 
 ### Änderungen
 
-- **1.4.0** – **Mehrere WoW-Instanzen** in der VM: Das Desktop-Symbol startet bei jedem Klick ein weiteres WoW (bisher: „WoW läuft bereits“). Ein zweiter Klick innerhalb von 5 Sekunden gilt als Versehen. Der Leistungsmodus gehört der ersten Instanz, weitere lassen den Bildschirmmodus stehen, die letzte stellt ihn zurück. Dafür ist **Alt+Tab** (Wahltaste+Tab) in der VM wieder erlaubt – das einzige Tastenkürzel, das bleibt.
+- **1.4.0** – **Mehrere WoW-Instanzen** in der VM: Jeder Start ist ein weiteres WoW (bisher: „WoW läuft bereits“) – über das Desktop-Symbol oder, weil ein laufendes WoW den Desktop verdeckt, über die **Start-App im Dock**: läuft die VM schon, fragt sie „WoW starten?“ (nie ohne Frage, und beim ersten Klick weiterhin nur die VM). Ein zweiter Start innerhalb von 5 Sekunden gilt als Versehen. Der Leistungsmodus gehört der ersten Instanz, weitere lassen den Bildschirmmodus stehen, die letzte stellt ihn zurück. Dafür ist **Alt+Tab** (Wahltaste+Tab) in der VM wieder erlaubt – das einzige Tastenkürzel, das bleibt. Die Desktop-Symbole gelten für Xfce als vertrauenswürdig (`wow-desktop-trust`, beim Anmelden und nach „Reparieren“), sonst fragte Xfce nach jedem Reparieren „Nicht vertrauenswürdiger Anwendungsstarter“.
   **Umbau für Wartbarkeit** (Verhalten sonst unverändert): `wowmac.sh` (970 Zeilen) ist in Module unter `installer/lib/` zerlegt (ein Thema je Datei: UTM, Gast, Startdaten, Apps, je ein Befehl); die drei Gast-Skripte teilen sich die Bibliothek `wow-common.sh` statt dreimal dieselbe Auflösungs- und Leistungsmodus-Rechnung; jedes Gast-Skript meldet `--version`, und „Reparieren“ protokolliert, welche Fassung in der VM steht. Neu: Prüfungen in `tests/` (reines Bash, laufen auf GitHub mit macOS **und** Linux), ShellCheck in der Prüfung, `wowmac.sh doctor` (Diagnose als eine Datei, mit VM-Bericht `wow-doctor`), Desktop-Symbol **„Maus reparieren“** (`wow-maus-reparieren`: Tastenzustand protokollieren, Tasten lösen), `ENTWICKLUNG.md` mit Aufbau und Regeln.
   Behoben: Die Reparatur zählt jetzt die installierte Version mit (`INSTALLED_VERSION`), der Installer zeigt beim Öffnen „1.3.0 ist eingerichtet, dies ist 1.4.0“. Lehnt UTM den Start der VM ab (QEMU-Fehler als Dialog, der Steuerbefehl lief bisher nur in eine Zeitüberschreitung), nennt der Installer die wahrscheinliche Ursache im Klartext – verlorener Zugriff auf den WoW-Ordner, mit den Schritten zur Behebung. `tools/tasten-fix.sh` holt den Tastenwächter aus dem Repo statt eine eigene Kopie mitzuführen.
   Bestehende Installationen: „Reparieren“.
@@ -260,7 +262,7 @@ installer/wowmac.sh           Befehlsverteiler (install, repair, uninstall, stat
 installer/lib/                ein Modul je Thema: constants, logging, state, util, utm, guest, seed, apps, cmd-*
                               dazu qcow2-grow.sh (Platte vergrößern ohne qemu-img) und make-icon.js (Symbol, JXA)
 installer/guest/              läuft in der VM: wow-common.sh (Bibliothek), wow-provision (Einrichtung), wow-start,
-                              wow-launch, wow-resize (Fenstergröße), wow-maus-reparieren, wow-doctor, Tastenwächter
+                              wow-launch, wow-resize (Fenstergröße), wow-maus-reparieren, wow-desktop-trust, wow-doctor, Tastenwächter
 installer/apps/               AppleScript-Vorlagen für Installer, Start-App, Deinstallation
 linux/                        Installer für Linux Mint / Ubuntu (Wine + DXVK, ohne VM), mit eigener Anleitung
 tests/                        Prüfungen in reinem Bash (bash tests/run.sh); tools/ci-check.sh führt alles aus

@@ -1,0 +1,34 @@
+#!/bin/bash
+# wow-desktop-trust – kennzeichnet die Desktop-Symbole von WoW-Mac als vertrauenswürdig.
+# Hintergrund: xfdesktop (ab Xfce 4.18) fragt bei jedem Klick „Nicht vertrauenswürdiger Anwendungsstarter“,
+# solange eine .desktop-Datei nicht ausführbar ist oder ihre gemerkte Prüfsumme (GIO-Metadatum
+# metadata::xfce-exe-checksum, SHA-256 des Inhalts) nicht zum Inhalt passt – also nach jedem „Reparieren“,
+# das die Dateien neu schreibt. Dieses Skript trägt die Prüfsumme ein, wie es der Knopf „Als sicher
+# kennzeichnen und starten“ täte. Läuft beim Anmelden (Autostart) und nach dem Reparieren – als Spieler-
+# Benutzer in seiner Sitzung, weil gio dafür den Sitzungsbus (gvfs) braucht. Mehrfach ausführbar.
+# Protokoll: ~/wow-logs/desktop-trust.log. Rückgabe 1, wenn ein Symbol nicht gekennzeichnet werden konnte.
+# WOW_MAC_LIB: nur für die Prüfungen (tests/), die die Bibliothek aus dem Repo laden.
+# shellcheck source=wow-common.sh
+. "${WOW_MAC_LIB:-/usr/local/lib/wow-mac/wow-common.sh}" || exit 1
+version_flag "$@"
+wow_log_open desktop-trust append
+d="${HOME:-/tmp}/Desktop"
+rc=0
+if ! command -v gio >/dev/null 2>&1; then
+  wow_log "gio fehlt (Paket libglib2.0-bin) - Symbole bleiben ungekennzeichnet"
+  echo "gio fehlt"; exit 1
+fi
+old_ifs=$IFS; IFS='|'
+# shellcheck disable=SC2086   # die Liste soll an den Strichen zerfallen (Namen enthalten Leerzeichen)
+for n in $WOW_DESKTOP_LAUNCHERS; do
+  IFS=$old_ifs
+  f="$d/$n"
+  [ -f "$f" ] || continue
+  if desktop_trust "$f" 2>>"$WOW_LOG"; then
+    wow_log "vertrauenswürdig: $n"; echo "vertrauenswürdig: $n"
+  else
+    wow_log "FEHLER: $n nicht gekennzeichnet"; echo "FEHLER: $n"; rc=1
+  fi
+done
+IFS=$old_ifs
+exit $rc

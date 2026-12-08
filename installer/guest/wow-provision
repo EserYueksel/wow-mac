@@ -247,8 +247,21 @@ Exec=sh -c "systemctl poweroff || xfce4-session-logout --halt"
 Icon=system-shutdown
 Terminal=false
 E
-chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/Maus reparieren.desktop" \
-         "$H/Desktop/VM herunterfahren.desktop" "$H/Desktop/WoW beenden und VM aus.desktop"
+_ifs=$IFS; IFS='|'
+# shellcheck disable=SC2086   # die Liste aus der Bibliothek soll an den Strichen zerfallen
+for n in $WOW_DESKTOP_LAUNCHERS; do IFS=$_ifs; [ -f "$H/Desktop/$n" ] || fail "Desktop-Symbol $n fehlt (nicht in WOW_DESKTOP_LAUNCHERS?)"; chmod +x "$H/Desktop/$n"; done
+IFS=$_ifs
+# Die Symbole sind gerade neu geschrieben: xfdesktop würde beim nächsten Klick „Nicht vertrauenswürdiger
+# Anwendungsstarter“ fragen. wow-desktop-trust trägt die Prüfsumme ein – beim Anmelden (Autostart) und,
+# wenn die Sitzung schon läuft, gleich jetzt (unten, sobald der Sitzungsbus bekannt ist).
+cat > "$H/.config/autostart/wow-desktop-trust.desktop" <<'E'
+[Desktop Entry]
+Type=Application
+Name=Desktop-Symbole freigeben (WoW)
+Comment=Kennzeichnet die WoW-Symbole als vertrauenswürdig, damit Xfce nicht bei jedem Klick nachfragt
+Exec=/usr/local/bin/wow-desktop-trust
+Terminal=false
+E
 # Xfce-Tastenkürzel abschalten (WoW braucht keins davon). Grund: Gibt man die Maus mit Ctrl+Option frei,
 # sieht die VM das Loslassen der Tasten nicht mehr – Ctrl+Alt bleiben für Linux „gedrückt“, und Spieltasten
 # werden zu Kürzeln: D -> Ctrl+Alt+D „Desktop anzeigen“ (WoW verschwindet), Pfeile -> Arbeitsfläche wechseln.
@@ -290,6 +303,12 @@ E
   echo "Tastenkürzel: Datei vorgegeben (nur Alt+Tab bleibt)"
 fi
 chown -R "$U:$U" "$H/.config" "$H/Desktop"
+# Sitzung läuft: die neu geschriebenen Desktop-Symbole gleich kennzeichnen (sonst erst beim nächsten Anmelden;
+# gio braucht den Sitzungsbus – den von xfconfd/xfwm4 oben – und die Dateien müssen dem Spieler gehören)
+if [ -n "$BUS" ] && [ -x /usr/local/bin/wow-desktop-trust ]; then
+  asuser env DBUS_SESSION_BUS_ADDRESS="$BUS" XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" /usr/local/bin/wow-desktop-trust \
+    || st "WARNUNG|Desktop-Symbole nicht als vertrauenswürdig gekennzeichnet - Xfce fragt beim ersten Klick nach (\"Als sicher kennzeichnen und starten\")"
+fi
 # Tastenwächter: löst hängende Ctrl/Alt/Cmd, wenn die VM das Loslassen nicht mitbekommt (siehe wow-tastenwaechter)
 if [ -x /usr/local/sbin/wow-tastenwaechter ]; then
   cat > /etc/systemd/system/wow-tastenwaechter.service <<'E'
@@ -383,6 +402,7 @@ for _d in "$H/.config/autostart/wow-resize.desktop" "$H/.config/autostart/spice-
           "$H/.config/systemd/user/wow-resize.service" "$H/Desktop/WoW.desktop" \
           "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop" \
           "$H/Desktop/Maus reparieren.desktop" "$H/Desktop/WoW beenden und VM aus.desktop" \
+          "$H/.config/autostart/wow-desktop-trust.desktop" /usr/local/bin/wow-desktop-trust \
           /usr/local/lib/wow-mac/wow-common.sh /usr/local/bin/wow-start /usr/local/bin/wow-resize; do
   [ -s "$_d" ] || _leer="$_leer $(basename "$_d")"
 done

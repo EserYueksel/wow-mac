@@ -76,7 +76,7 @@ locale_for_lang en; t_eq "en_US.UTF-8|" "$LOCALE|$LANGPACK" "locale_for_lang en 
 locale_for_lang xx; t_eq "en_US.UTF-8" "$LOCALE" "locale_for_lang: unbekannt -> en_US"
 
 # ---- Gast-Dateiliste ----
-t_eq 8 "$(guest_files | wc -l | tr -d ' ')" "GUEST_FILES: acht Dateien"
+t_eq 9 "$(guest_files | wc -l | tr -d ' ')" "GUEST_FILES: neun Dateien"
 missing=""
 while IFS= read -r line; do [ -f "$ROOT/installer/guest/${line%%:*}" ] || missing="$missing ${line%%:*}"; done <<EOF
 $(guest_files)
