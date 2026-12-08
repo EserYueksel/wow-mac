@@ -76,7 +76,7 @@ sec() { printf '\n== %s\n' "$*"; }
   echo "-- wow-resize.log (letzte 30 Zeilen):"; tail -30 "$H/wow-logs/wow-resize.log" 2>/dev/null
   # shellcheck disable=SC2012   # eigene Dateinamen; das neueste Spielprotokoll
   f=$(ls -t "$H"/wow-logs/wow-2*.log 2>/dev/null | head -1)
-  echo "-- $f (letzte 15 Zeilen):"; [ -n "$f" ] && tail -15 "$f"
+  echo "-- $f (Kopf und letzte 15 Zeilen, ohne Kontopfade):"; [ -n "$f" ] && { head -1 "$f"; grep -av -i "Account" "$f" | tail -15; }
   for f in "$H"/wow-logs/maus-*.log; do [ -f "$f" ] && { echo "-- $f:"; cat "$f"; }; done
   echo; echo "ENDE"
 } > "$OUT.tmp" 2>&1
