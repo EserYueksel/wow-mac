@@ -96,8 +96,33 @@ check_renderer() {
   case "$gl" in *gl=es*) log "   WARNUNG: UTM nutzt nicht Apple Core OpenGL – die Einstellung greift erst nach einem Neustart von UTM";; esac
 }
 
+# Text der Dialoge, die UTM gerade zeigt (z. B. der QEMU-Fehler beim Start). Braucht die Berechtigung für
+# UI-Skripte (Bedienungshilfen); fehlt sie, kommt nichts zurück – dann entscheidet der VM-Status allein.
+utm_dialog_text() {
+  osascript - 2>/dev/null <<'OSA' | tr '\n' ' '
+with timeout of 8 seconds
+  tell application "System Events"
+    if not (exists process "UTM") then return ""
+    set t to ""
+    repeat with w in windows of process "UTM"
+      try
+        repeat with e in (entire contents of w)
+          try
+            if class of e is static text then set t to t & (value of e) & " | "
+          end try
+        end repeat
+      end try
+    end repeat
+    return t
+  end tell
+end timeout
+OSA
+}
+
+FOLDER_ACCESS_HELP="UTM darf nicht mehr auf deinen WoW-Ordner zugreifen, deshalb startet die VM nicht (QEMU: „Operation not permitted“ – passiert gern nach einem macOS-Update). So holst du den Zugriff zurück: UTM öffnen, die VM auswählen (sie muss gestoppt sein), auf „Edit“ gehen, links „Sharing“ wählen und bei „Path“ auf „Browse…“ denselben Ordner noch einmal auswählen, dann „Save“. Danach UTM beenden und erneut reparieren. Hinweis: „Festplattenvollzugriff“ in den Systemeinstellungen hilft hier NICHT – UTM aus dem App Store erreicht einen Ordner nur über die Auswahl im Dateidialog."
+
 vm_start() {   # VM – startet die VM; ein zweiter Versuch, falls UTM dabei abstürzt (Fehler -609)
-  local vm=$1 err="" try
+  local vm=$1 err="" try st dlg
   for try in 1 2; do
     utm_ensure || die "UTM lässt sich nicht starten."
     case "$(vm_status "$vm")" in started|starting) return 0;; esac
@@ -108,11 +133,20 @@ vm_start() {   # VM – startet die VM; ein zweiter Versuch, falls UTM dabei abs
     case "$err" in *-609*|*"Connection is invalid"*|*-1708*) sleep 5; continue;; esac
     break
   done
-  # Zwei Fehlerbilder, die am 02.12. je eine Stunde gekostet haben, bekommen Klartext statt QEMU-Rohzeile.
+  # Fehlerbilder, die je eine Stunde gekostet haben, bekommen Klartext statt QEMU-Rohzeile.
   case "$err" in
-    *"Operation not permitted"*|*"virtio-9p"*|*fsdev*)
-      die "UTM darf nicht mehr auf deinen WoW-Ordner zugreifen, deshalb startet die VM nicht. So holst du den Zugriff zurück: UTM öffnen, die VM „$vm“ auswählen (sie muss gestoppt sein), auf Bearbeiten gehen, links „Sharing“ wählen und bei „Path“ auf „Browse…“ denselben Ordner noch einmal auswählen, dann „Save“. Hinweis: „Festplattenvollzugriff“ in den Systemeinstellungen hilft hier NICHT – UTM aus dem App Store erreicht einen Ordner nur über die Auswahl im Dateidialog.";;
+    *"Operation not permitted"*|*"virtio-9p"*|*fsdev*) die "$FOLDER_ACCESS_HELP";;
     *-1712*|*"AppleEvent timed out"*)
+      # Am 08.12. lief der Startbefehl in die Zeitüberschreitung, weil UTM den QEMU-Fehler als Dialog zeigte
+      # (verlorener Ordnerzugriff) und der Steuerbefehl so lange wartete. Erst den Dialog lesen (wenn UI-Skripte
+      # erlaubt sind), dann den Zustand: steht die VM danach auf "stopped", hat UTM den Start abgelehnt.
+      dlg=$(utm_dialog_text); st=$(vm_status "$vm")
+      [ -n "$dlg" ] && log "   UTM zeigt: $(printf '%s' "$dlg" | cut -c1-300)"
+      case "$dlg" in *"Operation not permitted"*|*fsdev*|*virtfs*) die "$FOLDER_ACCESS_HELP";; esac
+      case "$st" in
+        started|starting) return 0;;
+        stopped) die "UTM hat den Start der VM abgelehnt und zeigt den Grund in seinem Fenster. Häufigste Ursache: $FOLDER_ACCESS_HELP";;
+      esac
       die "UTM antwortet nicht auf Steuerbefehle. Das passiert meist, wenn in UTM ein Fenster oder eine Rückfrage offen ist – oder wenn die VM bereits läuft. Bitte UTM ganz beenden (Cmd-Q), die VM NICHT selbst starten und dann erneut reparieren; der Installer startet beides selbst.";;
   esac
   die "Die VM startet nicht: $(printf '%s' "$err" | sed 's/.*QEMU error: //' | cut -c1-300)"
