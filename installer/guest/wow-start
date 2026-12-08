@@ -39,11 +39,11 @@ wow_logs_prune wow- 10                     # nur die letzten 10 Spielprotokolle 
 
 melde() { echo "$*"; command -v zenity >/dev/null && zenity --info --timeout=4 --text="$*" 2>/dev/null; return 0; }
 
-if start_too_recent; then
+if ! start_claim; then
+  wow_log_open "start-abgewiesen" append; wow_log "zweiter Start innerhalb von ${WOW_START_DEBOUNCE_S} s abgewiesen (PID $$)"
   melde "WoW wurde gerade erst gestartet – bitte einen Moment warten (eine weitere Instanz: einfach noch einmal klicken)."
   exit 0
 fi
-touch "$WOW_LASTSTART_FILE"
 if [ ! -f "$G/Wow.exe" ] && [ ! -f "$G/WoW.exe" ] && [ ! -f "$G/wow.exe" ]; then
   command -v zenity >/dev/null && zenity --error --text="Der WoW-Ordner des Macs ist nicht erreichbar ($G)." 2>/dev/null
   echo "FEHLER: $G/Wow.exe fehlt"; exit 1

@@ -88,3 +88,9 @@ t_eq 3 "$(find "$WOW_LOGDIR" -name 'wow-*.log' | wc -l | tr -d ' ')" "wow_logs_p
 t_ok "Bibliothek lädt ohne HOME unter set -u" env -u HOME bash -uc ". '$ROOT/installer/guest/wow-common.sh' && wow_conf_load && version_flag && [ -n \"\$WOW_LOGDIR\" ]"
 t_ok "Bibliothek lädt mit leerem XDG_RUNTIME_DIR unter set -u" env -u XDG_RUNTIME_DIR bash -uc ". '$ROOT/installer/guest/wow-common.sh' && [ \"\$WOW_RT\" = /tmp ]"
 t_ok "wow-provision: Kopf läuft ohne HOME unter set -u bis zur Konfiguration" env -u HOME bash -uc "cd '$ROOT/installer/guest' && . ./wow-common.sh && wow_conf_load && U=\"\${WOW_USER:-}\" && H=\"/home/\$U\" && [ -n \"\$H\" ]"
+
+# ---- Gleichzeitige Starts: nur einer darf durch ----
+wow_rt_set "$XDG_RUNTIME_DIR"; rm -f "$WOW_LASTSTART_FILE"; WOW_START_DEBOUNCE_S=5
+for k in 1 2 3 4 5 6; do ( start_claim && echo ja ) & done > "$d/claims"; wait
+t_eq 1 "$(grep -c ja "$d/claims")" "sechs gleichzeitige Starts: genau einer läuft"
+t_fails "direkt danach: abgewiesen" start_claim

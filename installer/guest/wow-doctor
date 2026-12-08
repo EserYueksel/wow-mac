@@ -70,6 +70,9 @@ sec() { printf '\n== %s\n' "$*"; }
   tail -5 /var/lib/wow-mac/status 2>/dev/null
   tail -8 /var/log/wow-provision.log 2>/dev/null
   sec "Protokolle des Spielers"
+  echo "-- Spielstarts (je Instanz ein Protokoll, neueste zuerst; zwei im selben Moment = Doppelstart):"
+  ls -l --time-style=+%F_%T "$H"/wow-logs/wow-2*.log 2>/dev/null | awk '{print "   "$6"  "$7}' | sort -r | head -12
+  echo "-- abgewiesene Doppelstarts:"; tail -5 "$H/wow-logs/start-abgewiesen.log" 2>/dev/null
   echo "-- wow-resize.log (letzte 30 Zeilen):"; tail -30 "$H/wow-logs/wow-resize.log" 2>/dev/null
   # shellcheck disable=SC2012   # eigene Dateinamen; das neueste Spielprotokoll
   f=$(ls -t "$H"/wow-logs/wow-2*.log 2>/dev/null | head -1)

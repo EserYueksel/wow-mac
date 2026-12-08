@@ -100,6 +100,19 @@ start_too_recent() {   # 0 = der letzte Start ist jünger als WOW_START_DEBOUNCE
   [ -e "$WOW_LASTSTART_FILE" ] || return 1
   [ $(( $(date +%s) - $(file_mtime "$WOW_LASTSTART_FILE") )) -lt "$WOW_START_DEBOUNCE_S" ]
 }
+# Prüfen und Merken in einem Schritt, unter Sperre: Zwei Starts in derselben Millisekunde (Doppelklick, der
+# als zwei Aufrufe ankommt) sahen sonst beide "noch kein Start" und liefen beide. 0 = dieser Start darf laufen.
+start_claim() {
+  local rc=0
+  if command -v flock >/dev/null 2>&1 && exec 9>"$WOW_RT/wow-start.lock"; then
+    flock -w 10 9
+    if start_too_recent; then rc=1; else touch "$WOW_LASTSTART_FILE"; fi
+    flock -u 9; exec 9>&-
+    return $rc
+  fi
+  start_too_recent && return 1
+  touch "$WOW_LASTSTART_FILE"
+}
 
 # ---- Bildschirm ----
 display_output()    { xrandr 2>/dev/null | awk '/ connected/{print $1; exit}'; }
