@@ -35,7 +35,13 @@ repair_adopt() {
       log "   vorhandene Leistungs-App übernommen"
     fi
   fi
-  [ -n "$(state_get WOW_DIR)" ] || state_set WOW_DIR "$HOME/Documents/Apps/WoW_3.3.5a_rising-gods.de"
+  # Spielordner: aus der laufenden VM ablesen (QEMU-Freigabe); sonst bleibt er unbekannt – die VM behält
+  # ihre Freigabe ohnehin (UTM merkt sie sich), und ein geratener Pfad wäre bei fremden Macs falsch.
+  if [ -z "$(state_get WOW_DIR)" ]; then
+    local shared; shared=$(vm_shared_dir)
+    if [ -n "$shared" ] && [ -d "$shared" ]; then state_set WOW_DIR "$shared"; log "   Spielordner aus der Freigabe der VM: $shared"
+    else log "   Spielordner unbekannt (VM läuft nicht) – die Freigabe der VM bleibt, wie sie ist"; fi
+  fi
   state_set PROVISION_DONE 1; state_set INSTALL_DONE 1
   log "   VM „${VM_NAME}“ übernommen (keine zweite VM angelegt)"
 }
@@ -52,7 +58,7 @@ do_repair() {
 
   CUR_STEP=7; CUR_TEXT="VM starten"; status RUN 5 "$CUR_TEXT" ""; log "== $CUR_TEXT"
   local was_running=1
-  if [ "$(vm_status "$VM_NAME")" = stopped ]; then was_running=0; vm_share "$VM_NAME" "$(state_get WOW_DIR)"; fi
+  if [ "$(vm_status "$VM_NAME")" = stopped ]; then was_running=0; [ -n "$(state_get WOW_DIR)" ] && vm_share "$VM_NAME" "$(state_get WOW_DIR)"; fi
   vm_start "$VM_NAME"
   vm_wait_agent "$VM_NAME" || die "Die VM antwortet nicht (Gastagent). Bitte die VM in UTM ausschalten und erneut reparieren."
   if [ "$was_running" = 1 ]; then   # die Einrichtung beendet Wine-Prozesse -> nie bei laufendem Spiel

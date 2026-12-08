@@ -83,3 +83,10 @@ $(guest_files)
 EOF
 t_eq "" "$missing" "jede Datei aus GUEST_FILES liegt in installer/guest"
 t_eq "/usr/local/lib/wow-mac/wow-common.sh" "$(guest_files | head -1 | cut -d: -f2)" "Bibliothek steht zuerst"
+
+# ---- Spielordner aus der QEMU-Befehlszeile (Übernehmen einer vorhandenen VM) ----
+q='/Applications/UTM.app/Contents/XPCServices/QEMUHelper.xpc/Contents/MacOS/QEMUHelper qemu-aarch64-softmmu -L /x -S -spice unix=on,gl=core -fsdev local,id=virtfs0,path=/Users/jemand/Spiele/WoW 3.3.5a,security_model=mapped-xattr -device virtio-9p-pci,fsdev=virtfs0,mount_tag=share -fsdev local,id=virtfs1,path=/tmp/anderer,security_model=none'
+t_eq "/Users/jemand/Spiele/WoW 3.3.5a" "$(vm_shared_dir "$q")" "Freigabepfad mit Leerzeichen aus -fsdev gelesen (erste Freigabe)"
+t_eq "" "$(vm_shared_dir "qemu-system-aarch64 -m 8192 -device virtio-gpu-gl-pci")" "ohne Freigabe: leer"
+t_eq "" "$(vm_shared_dir " ")" "Leere Befehlszeile: leer"
+t_eq 0 "$(grep -c 'rising' "$ROOT/installer/lib/cmd-repair.sh")" "kein geratener Spielordner mehr im Übernehmen-Pfad"

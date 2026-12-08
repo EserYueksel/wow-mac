@@ -89,6 +89,16 @@ end run
 OSA
 }
 
+# Spielordner einer laufenden VM: der Pfad der VirtFS-Freigabe steht in der QEMU-Befehlszeile
+# (-fsdev local,id=…,path=/…,security_model=…). Argument nur für die Prüfungen (Befehlszeile statt ps).
+# Leer, wenn die VM nicht läuft oder keine Freigabe hat – dann bleibt der Ordner unbekannt, nie geraten.
+vm_shared_dir() {   # [BEFEHLSZEILE]
+  local cmd=${1:-}
+  [ -n "$cmd" ] || cmd=$(ps -axo command 2>/dev/null | grep -m1 -- '-fsdev ')
+  # erste Freigabe: Text nach dem ersten " -fsdev ", darin path=… bis zum nächsten Komma (Leerzeichen erlaubt)
+  printf '%s\n' "$cmd" | awk -F' -fsdev ' 'NF > 1 { s = $2; if (s !~ /path=/) exit; sub(/.*path=/, "", s); sub(/,.*/, "", s); print s; exit }'
+}
+
 # Prüft am laufenden QEMU-Prozess, ob UTM wirklich Apple Core OpenGL nutzt (gl=core statt gl=es)
 check_renderer() {
   local gl; gl=$(pgrep -fl spice 2>/dev/null | grep -o 'gl=[a-z]*' | sort -u | tr '\n' ' ')
