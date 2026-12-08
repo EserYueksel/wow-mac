@@ -107,8 +107,12 @@ provision_is_fresh() {   # STATUSTEXT T0
 # Wartet auf die Einrichtung im Gast. $1 = Anzahl START-Zeilen, die schon vorher in der Statusdatei standen.
 wait_provision() {
   local before=${1:-} t0 el s last n tot txt L done_n tot_p frac starts
-  local sig="" sig_prev="" sig_t sig_check plog
+  local sig="" sig_prev="" sig_t sig_check plog base_lines lines
   t0=$(date +%s); sig_t=$t0; sig_check=$t0
+  # Zeilenzahl der Statusdatei beim Start: Kommt danach eine FEHLER-Zeile, ohne dass eine neue START-Zeile
+  # davorsteht (die Einrichtung brach ab, bevor sie START schreiben konnte – am 08.12. an einer fehlenden
+  # Umgebungsvariable), muss sie trotzdem gemeldet werden statt 20 Minuten auf Stillstand zu warten.
+  base_lines=$(guest_read "$VM_NAME" /var/lib/wow-mac/status | grep -c .)
   while :; do
     el=$(( $(date +%s) - t0 ))
     [ $el -gt "$PROVISION_MAX_S" ] && die "Die Einrichtung in der VM dauert ungewöhnlich lange (über 90 Minuten). Bitte Internetverbindung prüfen und den Installer erneut starten – er setzt fort."
@@ -130,6 +134,11 @@ wait_provision() {
     if vm_agent_ok "$VM_NAME"; then
       s=$(guest_read "$VM_NAME" /var/lib/wow-mac/status)
       starts=$(printf '%s\n' "$s" | grep -c '^START|')
+      lines=$(printf '%s\n' "$s" | grep -c .)
+      last=$(printf '%s\n' "$s" | tail -1)
+      case "$last" in FEHLER*)
+        [ "$lines" -gt "$base_lines" ] && die "In der VM: ${last#FEHLER|} (Installer erneut starten – er wiederholt die Einrichtung)";;
+      esac
       if [ -n "$s" ] && { [ -z "$before" ] || [ "$starts" -gt "$before" ]; } && provision_is_fresh "$s" "$t0"; then
         last=$(printf '%s\n' "$s" | grep -v '^WARNUNG|' | tail -1)
         case "$last" in

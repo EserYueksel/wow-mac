@@ -11,7 +11,9 @@ WOWMAC_GUEST_VERSION="1.4.0"          # muss WOWMAC_VERSION in installer/lib/con
 # shellcheck disable=SC2034   # die Skripte lesen diese Werte
 WOW_GAME_DIR=/mnt/wow                 # VirtFS-Freigabe des Spielordners vom Mac
 WOW_PROC_PATTERN='C:\\WoW\\Wow.exe'   # pgrep -f: so heißt der Wine-Prozess des Spiels
-WOW_LOGDIR="$HOME/wow-logs"
+# HOME kann fehlen: der UTM-Gastagent startet wow-launch, wow-doctor und wow-provision (set -u!) mit leerer
+# Umgebung. Deshalb hier und in wow_conf_load nie ein nacktes $HOME.
+WOW_LOGDIR="${HOME:-/tmp}/wow-logs"
 # Laufzeitordner der Sitzung (verschwindet beim Abmelden) und die Dateien darin. Skripte, die als root
 # für den Spieler-Benutzer arbeiten (wow-launch, wow-doctor), rufen wow_rt_set /run/user/<UID> auf.
 # shellcheck disable=SC2034   # die Skripte lesen diese Dateinamen
@@ -39,7 +41,8 @@ wow_conf_load() {
     [ -r "$f" ] && . "$f"
   done
   # shellcheck disable=SC1090
-  [ -r "$HOME/.config/wow-mac.conf" ] && . "$HOME/.config/wow-mac.conf"
+  # shellcheck disable=SC1090
+  [ -n "${HOME:-}" ] && [ -r "$HOME/.config/wow-mac.conf" ] && . "$HOME/.config/wow-mac.conf"
   return 0
 }
 

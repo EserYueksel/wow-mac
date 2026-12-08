@@ -83,3 +83,8 @@ t_match '^[0-9:.]+ hallo$' "$(cat "$WOW_LOG")" "wow_log mit Zeitstempel"
 for i in 1 2 3 4 5; do : > "$WOW_LOGDIR/wow-2026-0$i.log"; done
 wow_logs_prune wow- 3
 t_eq 3 "$(find "$WOW_LOGDIR" -name 'wow-*.log' | wc -l | tr -d ' ')" "wow_logs_prune behält nur drei"
+
+# ---- Laden ohne HOME und mit set -u (so startet der Gastagent wow-provision) ----
+t_ok "Bibliothek lädt ohne HOME unter set -u" env -u HOME bash -uc ". '$ROOT/installer/guest/wow-common.sh' && wow_conf_load && version_flag && [ -n \"\$WOW_LOGDIR\" ]"
+t_ok "Bibliothek lädt mit leerem XDG_RUNTIME_DIR unter set -u" env -u XDG_RUNTIME_DIR bash -uc ". '$ROOT/installer/guest/wow-common.sh' && [ \"\$WOW_RT\" = /tmp ]"
+t_ok "wow-provision: Kopf läuft ohne HOME unter set -u bis zur Konfiguration" env -u HOME bash -uc "cd '$ROOT/installer/guest' && . ./wow-common.sh && wow_conf_load && U=\"\${WOW_USER:-}\" && H=\"/home/\$U\" && [ -n \"\$H\" ]"
