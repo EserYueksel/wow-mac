@@ -281,7 +281,7 @@ s += table([
  ["7. Einstellungen", "sichert zuerst deinen Ordner <font name='DVM'>WTF</font> (als <font name='DVM'>WTF_Backup_Linux_Datum</font>) und stellt dann nur "
   "Grafik ein: Direct3D 9, Auflösung deines Bildschirms, VSync aus, höchstens 120 FPS (15 im Hintergrund), Sprachchat aus"],
  ["8. Starter", "Startskript <font name='DVM'>~/bin/wow-starten.sh</font>, Eintrag im Startmenü und Verknüpfung auf dem Desktop – "
-  "mit dem WoW-Symbol aus <font name='DVM'>Wow.exe</font>"],
+  "mit dem WoW-Symbol aus <font name='DVM'>Wow.exe</font>. Jeder Start öffnet eine weitere Instanz (wie unter Windows)"],
 ], [33 * mm, 137 * mm])
 s += note("<b>Was der Installer nicht anfasst:</b> <font name='DVM'>Wow.exe</font>, den Ordner <font name='DVM'>Data</font> (Spieldateien), "
           "<font name='DVM'>Interface</font> (AddOns) und <font name='DVM'>WTF/Account</font> (Kontoeinstellungen, Makros). Er löscht nichts.", OK)
@@ -294,6 +294,8 @@ s += steps([
  "Fragt Mint beim ersten Mal, ob es der Verknüpfung vertrauen soll: <b>„Vertrauen und starten“</b>.",
  "Der <b>erste Start dauert länger</b> und das erste Laden ins Spiel kann kurz ruckeln: DXVK bereitet die Grafik einmalig vor. Danach geht es schnell.",
  "Einloggen und spielen wie unter Windows.",
+ "<b>Mehrere Instanzen:</b> einfach noch einmal starten – jeder Start öffnet ein weiteres WoW. Wechseln mit Alt+Tab. "
+ "(Ein zweiter Klick innerhalb von 5 Sekunden gilt als Versehen und wird übergangen.)",
 ])
 s += table([
  ["Was", "Wie"],
@@ -348,15 +350,21 @@ s.append(P("Rechtsklick auf die Verknüpfung → <b>„Ausführen erlauben“</b
 
 s.append(P("Es geht trotzdem nicht", "h2"))
 s += steps([
- "Den Installer noch einmal ausführen – er ist dafür gemacht und überschreibt nur seine eigenen Teile.",
- "Diese drei Dinge ansehen bzw. weitergeben, wenn du Hilfe suchst (vorher Kontonamen und Passwörter entfernen):",
+ "Den Installer noch einmal ausführen – er ist dafür gemacht, überschreibt nur seine eigenen Teile und fragt kein Passwort mehr ab, "
+ "wenn alle Pakete schon da sind (<font name='DVM'>bash install.sh --reparieren</font> ist dasselbe).",
+ "Nur nachsehen, ohne etwas zu ändern: <font name='DVM'>bash install.sh --pruefen</font>.",
+ "Eine Diagnose-Datei für Fehlerberichte schreibt <font name='DVM'>bash install.sh --doctor</font> nach <font name='DVM'>~/wow-logs/</font> "
+ "(Grafik, Treiber, Pakete, Einstellungen, letzte Protokolle – vorher Kontonamen entfernen).",
+ "Die Protokolle: Einrichtung in <font name='DVM'>~/wow-setup.log</font>, jede Spielinstanz in <font name='DVM'>~/wow-logs/wow-Datum.log</font>, "
+ "das Spiel selbst in <font name='DVM'>Errors</font> im WoW-Ordner:",
 ])
-s += code("tail -40 ~/wow-setup.log\ntail -40 ~/wow-wine.log\nls -t ~/Documents/WoW_3.3.5a/Errors | head -3")
+s += code("tail -40 ~/wow-setup.log\ntail -40 ~/wow-logs/wow-*.log\nls -t ~/Documents/WoW_3.3.5a/Errors | head -3")
 s.append(P("Fehlerberichte und Fragen: Issues auf github.com/EserYueksel/wow-mac."))
 
 # ---------------------------------------------------------------- Aktualisieren / Deinstallieren
 s.append(P("Aktualisieren", "h1"))
-s.append(P("Einfach die Zeile aus Schritt 3 erneut ausführen. Deine Einstellungen werden vorher wieder gesichert."))
+s.append(P("Einfach die Zeile aus Schritt 3 erneut ausführen. Deine Einstellungen werden vorher wieder gesichert; Pakete und DXVK, die schon stimmen, "
+           "werden nicht erneut geladen."))
 
 s.append(P("Deinstallieren", "h1"))
 s += code(f"curl -fsSL {REPO}/uninstall.sh \\\n  | bash")

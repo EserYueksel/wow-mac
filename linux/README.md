@@ -106,7 +106,7 @@ curl -fsSL -o ~/Downloads/wow-install.sh https://raw.githubusercontent.com/EserY
 bash ~/Downloads/wow-install.sh ~/Documents/WoW_3.3.5a
 ```
 
-- **Nicht** mit `sudo` starten – der Installer fragt selbst einmal nach deinem Passwort (beim Tippen siehst du keine Zeichen, das ist normal).
+- **Nicht** mit `sudo` starten – der Installer fragt selbst einmal nach deinem Passwort (beim Tippen siehst du keine Zeichen, das ist normal). Beim zweiten Lauf (Reparieren) fragt er nicht mehr, wenn alle Pakete schon da sind.
 - Dauer: ca. 3–10 Minuten, je nach Internet.
 - Am Ende steht `== Fertig ==`. Zeilen mit `HINWEIS:` bitte lesen – sie sagen, was nicht ganz gepasst hat.
 - Protokoll: `~/wow-setup.log`
@@ -119,7 +119,9 @@ bash ~/Downloads/wow-install.sh ~/Documents/WoW_3.3.5a
 4. **Wine-Umgebung** `~/.wine-wow`: 32 Bit, Windows 7, Tastatur wie im System (sonst kommen ä ö ü im Chat nicht an).
 5. **DXVK 2.7.1** (Direct3D 9 über Vulkan) vom offiziellen Release, mit Prüfsumme. Bewusst nicht die neueste 3.x – die läuft mit dem Wine 9 aus Ubuntu 24.04 nicht („No adapters found“).
 6. **Einstellungen:** sichert zuerst den Ordner `WTF` (als `WTF_Backup_Linux_<Datum>`), stellt dann in `WTF/Config.wtf` nur Grafik ein: Direct3D 9, Auflösung des Bildschirms, VSync aus, FPS-Grenze 120 (15 im Hintergrund), Sprachchat aus.
-7. **Starter** `~/bin/wow-starten.sh`, **Menüeintrag** (Spiele → World of Warcraft 3.3.5a) und **Desktop-Verknüpfung**, jeweils mit dem Symbol aus `Wow.exe`. Bei Laptops mit zwei Grafikkarten (Optimus) startet der Starter WoW auf der NVIDIA-Karte; der Desktop bleibt auf der sparsamen Intel-Grafik.
+7. **Starter** `~/bin/wow-starten.sh`, **Menüeintrag** (Spiele → World of Warcraft 3.3.5a) und **Desktop-Verknüpfung**, jeweils mit dem Symbol aus `Wow.exe`. Bei Laptops mit zwei Grafikkarten (Optimus) startet der Starter WoW auf der NVIDIA-Karte; der Desktop bleibt auf der sparsamen Intel-Grafik. Jeder Start öffnet eine weitere Instanz.
+
+Weitere Aufrufe: `bash install.sh --pruefen` (nur nachsehen, nichts ändern, kein sudo), `bash install.sh --reparieren` (wie ein erneuter Lauf), `bash install.sh --doctor` (Diagnose-Datei nach `~/wow-logs/`), `bash install.sh --version`.
 
 An `Wow.exe`, `Data/`, `Interface/` (AddOns) und `WTF/Account` ändert der Installer nichts. Gelöscht wird nichts.
 
@@ -134,6 +136,7 @@ Ohne Desktop-Verknüpfung: `WOW_DESKTOP=0` vor `bash` setzen.
 - Der erste Start dauert etwas länger (DXVK bereitet die Grafik vor), danach geht es schneller.
 - **FPS anzeigen:** im Chat `/run print(GetFramerate())` eintippen.
 - **Fenster/Vollbild:** wie unter Windows im Grafikmenü des Spiels. Das Fenster lässt sich frei ziehen.
+- **Mehrere Instanzen:** einfach noch einmal starten – jeder Start öffnet ein weiteres WoW (wie unter Windows), Wechsel mit Alt+Tab. Ein zweiter Klick innerhalb von 5 Sekunden gilt als Versehen.
 - **Beenden:** im Spiel Esc → Spiel beenden.
 
 ---
@@ -167,13 +170,13 @@ WINEPREFIX=~/.wine-wow wineserver -k
 Bei der Anmeldung (Zahnrad am Anmeldebildschirm) eine **X11**-Sitzung wählen, nicht Wayland.
 
 ### Es geht trotzdem nicht
-Installer einfach noch einmal laufen lassen – er ist dafür gemacht und überschreibt nur seine eigenen Teile. Hilft das nicht: `~/wow-setup.log`, `tail -50 ~/wow-wine.log` und die neueste Datei in `Errors/` im WoW-Ordner ansehen bzw. in einem Issue anhängen (vorher Kontonamen entfernen).
+Installer einfach noch einmal laufen lassen – er ist dafür gemacht und überschreibt nur seine eigenen Teile. Hilft das nicht: `bash install.sh --doctor` schreibt eine Diagnose-Datei nach `~/wow-logs/`; dazu `~/wow-setup.log`, das neueste `~/wow-logs/wow-*.log` (ein Protokoll je Spielinstanz) und die neueste Datei in `Errors/` im WoW-Ordner ansehen bzw. in einem Issue anhängen (vorher Kontonamen entfernen).
 
 ---
 
 ## Aktualisieren
 
-Installer erneut ausführen (Schritt 3). Einstellungen werden vorher wieder gesichert.
+Installer erneut ausführen (Schritt 3). Einstellungen werden vorher wieder gesichert; Pakete und DXVK, die schon stimmen, werden nicht erneut geladen.
 
 ## Deinstallation
 

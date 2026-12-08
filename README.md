@@ -112,7 +112,9 @@ Dass WoW nicht von allein startet, ist Absicht: so steht die Auflösung fest, be
 | Vollbild | **ctrl-cmd-F** (oder grüner Knopf links oben) |
 | Linux herunterfahren | in der VM: Symbol „VM herunterfahren“ |
 | Maus fangen / freigeben | ins Spiel klicken / **Ctrl + Option** |
-| Beenden | im Spiel **Esc → Spiel beenden** (nicht das UTM-Fenster schließen) |
+| Mehrere Instanzen | das Symbol „World of Warcraft“ einfach noch einmal anklicken – jeder Klick startet ein weiteres WoW (wie unter Windows). Zwischen den Fenstern wechselt **Wahltaste + Tab** (Alt+Tab in der VM). Der Leistungsmodus gehört der ersten Instanz; die letzte stellt den Bildschirm zurück |
+| Linksklick klemmt | Symbol **„Maus reparieren“** in der VM (per Rechtsklick → Öffnen): protokolliert den Tastenzustand nach `~/wow-logs/maus-*.log` und löst alle Tasten |
+| Beenden | im Spiel **Esc → Spiel beenden** (nicht das UTM-Fenster schließen) – oder Symbol **„WoW beenden und VM aus“** |
 | Vollbild verlassen | **Ctrl + Option**, dann mit der Maus an den oberen Rand → grüner Knopf (oder Menü „View → Exit Full Screen“) |
 | Fenstergröße ändern | das UTM-Fenster an einer Ecke ziehen – auch im laufenden Spiel, in jedem Format. Nach dem Loslassen dauert es einige Sekunden, bis WoW in der neuen Größe zeichnet. Klickt die Maus daneben, siehe Punkt 10 unter [Häufige Probleme](#häufige-probleme) |
 | Monitor oder Laptop | die Auflösung ist immer die Größe des UTM-Fensters (Vollbild = ganzer Bildschirm) |
@@ -164,11 +166,21 @@ Den Faktor kann man in der VM in `~/.config/wow-mac.conf` festlegen (`WOW_SCALE=
     rm ~/.config/wow-mac-noagent
     systemctl --user restart wow-resize
     ```
-    `spice-vdagent` hat keine Option, nur seine Bildschirmverwaltung abzuschalten, sonst wäre beides zugleich möglich.
+    `spice-vdagent` hat keine Option, nur seine Bildschirmverwaltung abzuschalten, sonst wäre beides zugleich möglich. Klemmt der Linksklick, zuerst das Symbol **„Maus reparieren“** (ab 1.4.0) benutzen – es protokolliert, ob eine Maustaste hängt, und löst sie.
 12. **Einstellungen sind nach dem Ausschalten wieder weg, Dateien haben 0 Bytes** – die VM wurde hart ausgeschaltet (UTMs Stopp-Knopf ist ein Stromausfall), bevor das Dateisystem die Daten weggeschrieben hatte. Ab 1.3.2 schreibt die Einrichtung ausdrücklich weg und stellt die Verzögerung von 30 auf 5 Sekunden. Zum Beenden das Symbol **„WoW beenden und VM aus“** benutzen – es beendet Wine sofort und ist damit schneller als auf WoWs eigenes Beenden zu warten.
 13. **Die VM startet nicht, QEMU meldet `Operation not permitted`** – UTM hat den Zugriff auf den Spielordner verloren, etwa nach einem Systemupdate. In UTM bei gestoppter VM: Bearbeiten → **Sharing** → bei **Path** auf **Browse…**, denselben Ordner erneut auswählen, **Save**. „Festplattenvollzugriff“ in den Systemeinstellungen hilft **nicht**: UTM aus dem App Store erreicht einen Ordner ausschließlich über die Auswahl im Dateidialog.
 14. **„Reparieren“ bleibt beim Punkt „VM starten“ hängen** – UTM nimmt keine Steuerbefehle an, solange ein Fenster oder eine Rückfrage offen ist oder die VM schon läuft. UTM ganz beenden (⌘Q), die VM **nicht** selbst starten, dann reparieren; der Installer startet beides selbst.
 15. **Die VM bleibt nach dem Spielen in einer kleinen Auflösung** – bis 1.2.0 blieb der Modus des Leistungsmodus stehen, wenn ihn WoW beim Beenden nicht zurückstellte. Ab 1.3.0 zieht `wow-resize` das innerhalb weniger Sekunden selbst zurück („Reparieren“ genügt).
+
+## Diagnose
+
+Geht etwas nicht, schreibt dieser Befehl im Terminal alles Wichtige in **eine** Datei (Mac, Installation, UTM, letztes Protokoll – und, wenn die VM läuft, den Bericht aus der VM: Versionen der Skripte, Bildschirm, Maus- und Tastenzustand, Prozesse, Dienste, Protokolle):
+
+```bash
+bash ~/Library/Application\ Support/WoW-Mac/app/installer/wowmac.sh doctor
+```
+
+Die Datei liegt danach in `~/Library/Logs/WoW-Mac/` und öffnet sich im Texteditor. Kontodaten stehen nicht darin (aus `Config.wtf` nur Grafik- und FPS-Werte). `wowmac.sh status` zeigt den Zustand kurz, `wowmac.sh version` die Version.
 
 ## Aktualisieren
 
@@ -176,6 +188,11 @@ Die Zeile aus [Variante A](#variante-a--eine-zeile-im-terminal-empfohlen) erneut
 
 ### Änderungen
 
+- **1.4.0** – **Mehrere WoW-Instanzen** in der VM: Das Desktop-Symbol startet bei jedem Klick ein weiteres WoW (bisher: „WoW läuft bereits“). Ein zweiter Klick innerhalb von 5 Sekunden gilt als Versehen. Der Leistungsmodus gehört der ersten Instanz, weitere lassen den Bildschirmmodus stehen, die letzte stellt ihn zurück. Dafür ist **Alt+Tab** (Wahltaste+Tab) in der VM wieder erlaubt – das einzige Tastenkürzel, das bleibt.
+  **Umbau für Wartbarkeit** (Verhalten sonst unverändert): `wowmac.sh` (970 Zeilen) ist in Module unter `installer/lib/` zerlegt (ein Thema je Datei: UTM, Gast, Startdaten, Apps, je ein Befehl); die drei Gast-Skripte teilen sich die Bibliothek `wow-common.sh` statt dreimal dieselbe Auflösungs- und Leistungsmodus-Rechnung; jedes Gast-Skript meldet `--version`, und „Reparieren“ protokolliert, welche Fassung in der VM steht. Neu: Prüfungen in `tests/` (reines Bash, laufen auf GitHub mit macOS **und** Linux), ShellCheck in der Prüfung, `wowmac.sh doctor` (Diagnose als eine Datei, mit VM-Bericht `wow-doctor`), Desktop-Symbol **„Maus reparieren“** (`wow-maus-reparieren`: Tastenzustand protokollieren, Tasten lösen), `ENTWICKLUNG.md` mit Aufbau und Regeln.
+  Behoben: Die Reparatur zählt jetzt die installierte Version mit (`INSTALLED_VERSION`), der Installer zeigt beim Öffnen „1.3.0 ist eingerichtet, dies ist 1.4.0“. `tools/tasten-fix.sh` holt den Tastenwächter aus dem Repo statt eine eigene Kopie mitzuführen.
+  Bestehende Installationen: „Reparieren“.
+- **Linux 1.1.0** – Mehrere Instanzen (jeder Start ein weiteres WoW, 5 s Entprellung), ein Protokoll je Instanz in `~/wow-logs/`, `--pruefen` (nur nachsehen, kein sudo), `--reparieren` (dasselbe wie ein erneuter Lauf; Pakete und DXVK, die schon stimmen, werden nicht erneut geladen – dann auch kein Passwort), `--doctor` (Diagnose-Datei), `--version`; der Starter kennt seine Version. Anleitung und PDF entsprechend.
 - **Linux 1.0.0** – Neuer Ordner `linux/`: Installer für Linux Mint / Ubuntu (Wine + DXVK 2.7.1, Optimus-Unterstützung, Hilfe bei Secure Boot, Prüfung auf unvollständig kopierte Spieldateien) mit Schritt-für-Schritt-Anleitung.
 - **1.3.2** – Der wichtigste Fund dieser Reihe: **Dateien in der VM gingen nach dem Schreiben verloren.** UTMs „Stop“ ist ein Stromausfall, und das Ubuntu-Abbild hängt `/` mit `commit=30` ein – bis zu 30 Sekunden geschriebene Daten stehen nur im Speicher. Wurde die VM kurz nach einer Einrichtung ausgeschaltet, blieben Autostart-Einträge und Desktop-Symbole mit **0 Bytes** zurück, bei korrektem Zeitstempel und korrekten Rechten. Deshalb wirkte eine Installation „fertig“ und war es nicht.
   Jetzt: `sync` nach jedem Schreiben in der VM (`guest_put`) und vor dem Fertigmelden der Einrichtung; die Einrichtung prüft ihre eigenen Dateien auf **Inhalt** und benennt leer gebliebene; `/` wird auf `commit=5` gestellt (live und in `/etc/fstab`, mit Sicherung und Prüfung); und `wait_provision` erkennt ein `FERTIG` aus einem früheren Lauf am Zeitstempel, statt es für den eigenen Erfolg zu halten.
@@ -239,11 +256,15 @@ Aufbau des Repos:
 
 ```
 install.sh                    Einstieg per Terminal-Zeile
-installer/wowmac.sh           eigentlicher Installer (install, repair, uninstall, status, selftest)
-installer/lib/                gemeinsame Funktionen, qcow2-Vergrößerung ohne qemu-img, Symbolzeichnung (JXA)
-installer/guest/              läuft in der VM: cloud-init-Vorlage, Einrichtung, Start-Skripte, wow-resize (Fenstergröße)
+installer/wowmac.sh           Befehlsverteiler (install, repair, uninstall, status, doctor, selftest)
+installer/lib/                ein Modul je Thema: constants, logging, state, util, utm, guest, seed, apps, cmd-*
+                              dazu qcow2-grow.sh (Platte vergrößern ohne qemu-img) und make-icon.js (Symbol, JXA)
+installer/guest/              läuft in der VM: wow-common.sh (Bibliothek), wow-provision (Einrichtung), wow-start,
+                              wow-launch, wow-resize (Fenstergröße), wow-maus-reparieren, wow-doctor, Tastenwächter
 installer/apps/               AppleScript-Vorlagen für Installer, Start-App, Deinstallation
 linux/                        Installer für Linux Mint / Ubuntu (Wine + DXVK, ohne VM), mit eigener Anleitung
+tests/                        Prüfungen in reinem Bash (bash tests/run.sh); tools/ci-check.sh führt alles aus
+ENTWICKLUNG.md                Aufbau, Regeln, wie man prüft und veröffentlicht
 ```
 
 ## Lizenz und Hinweise
