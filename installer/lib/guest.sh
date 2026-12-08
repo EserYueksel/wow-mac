@@ -113,6 +113,11 @@ wait_provision() {
   # davorsteht (die Einrichtung brach ab, bevor sie START schreiben konnte – am 08.12. an einer fehlenden
   # Umgebungsvariable), muss sie trotzdem gemeldet werden statt 20 Minuten auf Stillstand zu warten.
   base_lines=$(guest_read "$VM_NAME" /var/lib/wow-mac/status | grep -c .)
+  # Startwache: Hat sich nach 90 s weder die Statusdatei noch das Protokoll gerührt, ist wow-provision gar
+  # nicht angelaufen (z. B. Shell-Abbruch beim Laden, bevor irgendetwas geschrieben wird) – sofort melden,
+  # nicht 20 Minuten warten. Nur beim Reparieren (before gesetzt); beim ersten Start bootet Ubuntu noch.
+  local plog_base="" start_checked=0
+  [ -n "$before" ] && plog_base=$(guest_read "$VM_NAME" /var/log/wow-provision.log | wc -c)
   while :; do
     el=$(( $(date +%s) - t0 ))
     [ $el -gt "$PROVISION_MAX_S" ] && die "Die Einrichtung in der VM dauert ungewöhnlich lange (über 90 Minuten). Bitte Internetverbindung prüfen und den Installer erneut starten – er setzt fort."
@@ -135,6 +140,12 @@ wait_provision() {
       s=$(guest_read "$VM_NAME" /var/lib/wow-mac/status)
       starts=$(printf '%s\n' "$s" | grep -c '^START|')
       lines=$(printf '%s\n' "$s" | grep -c .)
+      if [ -n "$before" ] && [ "$start_checked" = 0 ] && [ $el -ge 90 ]; then
+        start_checked=1
+        if [ "$lines" -le "$base_lines" ] && [ "$(guest_read "$VM_NAME" /var/log/wow-provision.log | wc -c)" = "$plog_base" ]; then
+          die "Die Einrichtung in der VM ist nicht angelaufen: 90 Sekunden lang weder eine Statuszeile noch ein Protokolleintrag. Bitte „wowmac.sh doctor“ ausführen und die Diagnose ansehen; danach erneut reparieren."
+        fi
+      fi
       last=$(printf '%s\n' "$s" | tail -1)
       case "$last" in FEHLER*)
         [ "$lines" -gt "$base_lines" ] && die "In der VM: ${last#FEHLER|} (Installer erneut starten – er wiederholt die Einrichtung)";;
