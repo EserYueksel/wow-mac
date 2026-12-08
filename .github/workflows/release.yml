@@ -29,3 +29,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name || inputs.tag }}" dist/WoW-Mac-Installer.zip --clobber
+
+  # Linux-Fassung: Installer, Deinstallation, Anleitung (Markdown + PDF) als ein Archiv am selben Release.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skripte prüfen
+        run: bash -n linux/install.sh && bash -n linux/uninstall.sh
+      - name: Archiv bauen
+        run: |
+          mkdir -p dist/wow-linux
+          cp linux/install.sh linux/uninstall.sh linux/README.md linux/WoW-auf-Linux-Mint-Anleitung.pdf dist/wow-linux/
+          chmod +x dist/wow-linux/*.sh
+          tar -C dist -czf dist/WoW-Linux-Installer.tar.gz wow-linux
+          cp linux/install.sh dist/wow-linux-install.sh
+      - name: An das Release anhängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name || inputs.tag }}" dist/WoW-Linux-Installer.tar.gz dist/wow-linux-install.sh --clobber
