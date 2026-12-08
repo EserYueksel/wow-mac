@@ -1,6 +1,7 @@
 #cloud-config
 # WoW-Mac – Grundsystem der Linux-VM (Ubuntu 26.04 arm64 in UTM/QEMU).
-# Die Platzhalter (Grossbuchstaben zwischen doppelten Unterstrichen) fuellt der Installer auf dem Mac aus.
+# Die Platzhalter (Grossbuchstaben zwischen doppelten Unterstrichen) fuellt der Installer auf dem Mac aus
+# (lib/seed.sh). Der Platzhalter fuer die Gast-Dateien wird zu einem write_files-Eintrag je Zeile von GUEST_FILES (lib/constants.sh).
 hostname: wow-linux
 locale: __LOCALE__
 timezone: __TZ__
@@ -55,6 +56,8 @@ packages:
   - xvfb
   - xdotool
   - wmctrl
+  - xinput
+  - zenity
   - mesa-utils
   - mesa-vulkan-drivers
   - pipewire-audio
@@ -78,25 +81,6 @@ write_files:
       HANGOVER_VERSION=__HANGOVER_VERSION__
       HANGOVER_SHA256=__HANGOVER_SHA256__
       WOWMAC_VERSION=__WOWMAC_VERSION__
-  - path: /usr/local/sbin/wow-provision
-    permissions: "0755"
-    encoding: b64
-    content: __B64_PROVISION__
-  - path: /usr/local/bin/wow-start
-    permissions: "0755"
-    encoding: b64
-    content: __B64_START__
-  - path: /usr/local/bin/wow-launch
-    permissions: "0755"
-    encoding: b64
-    content: __B64_LAUNCH__
-  - path: /usr/local/sbin/wow-tastenwaechter
-    permissions: "0755"
-    encoding: b64
-    content: __B64_TASTEN__
-  - path: /usr/local/bin/wow-resize
-    permissions: "0755"
-    encoding: b64
-    content: __B64_RESIZE__
+__GUEST_WRITE_FILES__
 runcmd:
   - [/usr/local/sbin/wow-provision]

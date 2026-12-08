@@ -1,19 +1,22 @@
 #!/bin/bash
 # wow-start – startet WoW 3.3.5a in der Linux-VM (als Spieler-Benutzer).
-# Fassung 9 (28.11.2026): Der Leistungsmodus verkleinert nicht mehr unbegrenzt. Bei einem kleinen
-#   UTM-Fenster kam sonst z. B. 704x440 heraus (704x440 stand am 28.11. tatsächlich in der
-#   Config.wtf). Jetzt bleiben mindestens WOW_MIN_WIDTH Pixel Breite übrig (Standard 1024).
-#   Siehe auch wow-launch Fassung 7: WoW startet erst, wenn die Auflösung endgültig steht.
-# Kette: Hangover-Wine 11 (ARM64) + FEX (libwow64fex.dll, fuehrt auch ARPL korrekt aus) + OpenGL über virgl.
-# Aufruf: vom Mac-Starter (über wow-launch), vom Desktop-Symbol oder im Terminal der VM.
+# Kette: Hangover-Wine 11 (ARM64) + FEX (libwow64fex.dll, führt auch ARPL korrekt aus) + OpenGL über virgl.
+# Aufruf: Desktop-Symbol, Terminal der VM oder wow-launch (vom Mac über den Gastagenten).
 #
-# Eigene Abweichungen gehoeren nach ~/.config/wow-mac.conf, z. B.:
+# Mehrere Instanzen: Jeder Aufruf startet eine weitere Instanz (wie unter Windows), nur ein zweiter Klick
+# innerhalb weniger Sekunden gilt als Versehen. Der Bildschirmmodus (Leistungsmodus) gehört der ersten
+# Instanz; weitere Instanzen lassen ihn stehen, und erst die letzte stellt ihn beim Beenden zurück.
+# Zwischen den Fenstern wechselt man mit Alt+Tab (auf dem Mac: Wahltaste+Tab).
+#
+# Eigene Abweichungen gehören nach ~/.config/wow-mac.conf, z. B.:
 #   WOW_SCALE=0.5           # Leistungsmodus: halbe Auflösung, UTM vergrößert das Bild
-#   FEX_TSOENABLED=1        # Rueckfall bei Abstuerzen (stabiler, aber deutlich langsamer)
+#   WOW_MIN_WIDTH=1024      # darunter wird nicht verkleinert
+#   FEX_TSOENABLED=1        # Rückfall bei Abstürzen (stabiler, aber deutlich langsamer)
+. /usr/local/lib/wow-mac/wow-common.sh || exit 1
+version_flag "$@"
 
-LAUNCH_SCALE="${WOW_SCALE:-}"      # vom Mac-Starter gesetzt (Leistungs-App) – hat Vorrang
-[ -f /etc/wow-mac.conf ] && . /etc/wow-mac.conf
-[ -f "$HOME/.config/wow-mac.conf" ] && . "$HOME/.config/wow-mac.conf"
+LAUNCH_SCALE="${WOW_SCALE:-}"      # vom Desktop-Symbol „Leistung“ oder vom Mac gesetzt – hat Vorrang
+wow_conf_load
 [ -n "$LAUNCH_SCALE" ] && WOW_SCALE="$LAUNCH_SCALE"
 
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-wow}"
@@ -22,25 +25,28 @@ export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"   # keine Mono-/G
 export WINEDEBUG="${WINEDEBUG:--all}"
 # Leistung (gemessen 28.10.2026, Dalaran, 1280x800): 3 FPS -> ~20 (x87) -> 69 FPS (TSO aus)
 export FEX_X87REDUCEDPRECISION="${FEX_X87REDUCEDPRECISION:-1}"   # x87 mit 64 statt 80 Bit
-export FEX_TSOENABLED="${FEX_TSOENABLED:-0}"                     # Rueckfall bei Abstuerzen: 1
+export FEX_TSOENABLED="${FEX_TSOENABLED:-0}"                     # Rückfall bei Abstürzen: 1
 export FEX_MULTIBLOCK="${FEX_MULTIBLOCK:-1}"
-# Wine-11-Fehler umgehen: bei OpenGL < 3.0 fuellt Wine die Erweiterungstabelle falsch -> Standbild in der Welt
+# Wine-11-Fehler umgehen: bei OpenGL < 3.0 füllt Wine die Erweiterungstabelle falsch -> Standbild in der Welt
 export MESA_GL_VERSION_OVERRIDE="${MESA_GL_VERSION_OVERRIDE:-3.0COMPAT}"
 # Kein VSync im Gast, sonst rastet die Bildrate auf 120/60/40/30 FPS ein
 export vblank_mode="${vblank_mode:-0}"
 
-G=/mnt/wow
+G=$WOW_GAME_DIR
 C="$G/WTF/Config.wtf"
-LOGDIR="$HOME/wow-logs"
-mkdir -p "$LOGDIR"
-ls -t "$LOGDIR"/wow-*.log 2>/dev/null | tail -n +11 | xargs -r rm -f      # nur die letzten 10 Protokolle
+mkdir -p "$WOW_LOGDIR"
+wow_logs_prune wow- 10                     # nur die letzten 10 Spielprotokolle behalten
 
-if pgrep -f 'C:\\WoW\\Wow.exe' >/dev/null; then
-  echo "WoW läuft bereits."; exit 0
+melde() { echo "$*"; command -v zenity >/dev/null && zenity --info --timeout=4 --text="$*" 2>/dev/null; return 0; }
+
+if start_too_recent; then
+  melde "WoW wurde gerade erst gestartet – bitte einen Moment warten (eine weitere Instanz: einfach noch einmal klicken)."
+  exit 0
 fi
+touch "$WOW_LASTSTART_FILE"
 if [ ! -f "$G/Wow.exe" ] && [ ! -f "$G/WoW.exe" ] && [ ! -f "$G/wow.exe" ]; then
-  command -v zenity >/dev/null && zenity --error --text="Der WoW-Ordner des Macs ist nicht erreichbar (/mnt/wow)." 2>/dev/null
-  echo "FEHLER: /mnt/wow/Wow.exe fehlt"; exit 1
+  command -v zenity >/dev/null && zenity --error --text="Der WoW-Ordner des Macs ist nicht erreichbar ($G)." 2>/dev/null
+  echo "FEHLER: $G/Wow.exe fehlt"; exit 1
 fi
 
 # Wine-Umgebung bei Bedarf anlegen (normalerweise schon bei der Einrichtung geschehen)
@@ -53,54 +59,37 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
 fi
 [ -e "$WINEPREFIX/drive_c/WoW" ] || ln -sfn "$G" "$WINEPREFIX/drive_c/WoW"
 
-# Die Auflösung der VM folgt der Größe des UTM-Fensters (siehe wow-resize); WoW übernimmt sie beim Start
-# und passt sich danach an, wenn das Fenster gezogen wird.
-# Leistungsmodus: Linux-Bildschirm auf einen kleineren echten Modus stellen (z. B. 2560x720 statt 5120x1440).
-# WoW zeichnet dann nur ein Viertel der Pixel; im Vollbild vergrößert UTM das Bild selbst.
-# (Im Fenster statt Vollbild wird das Fenster dadurch entsprechend kleiner.)
-# Nach dem Beenden von WoW wird der ursprüngliche Modus wiederhergestellt.
-OUT=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
-SCALE="${WOW_SCALE:-1}"
-SCALEFILE="${XDG_RUNTIME_DIR:-/tmp}/wow-scale"
-rm -f "$SCALEFILE"
-if [ -n "$OUT" ] && [ "$SCALE" != "1" ]; then
-  CUR=$(xrandr | grep -o 'current [0-9]* x [0-9]*' | awk '{print $2"x"$4}')
-  ORIG_MODE=$(xrandr | awk '/\*/{print $1; exit}')
-  # Untergrenze (Fassung 9, 28.11.2026): Bei einem kleinen UTM-Fenster (z. B. 1416x883 auf dem
-  # eingebauten Bildschirm) ergäbe die reine Halbierung 704x440 – unbrauchbar unscharf. Deshalb
-  # wird die Verkleinerung so weit begrenzt, dass mindestens WOW_MIN_WIDTH (Standard 1024) Pixel
-  # Breite übrig bleiben. Am 5120 Pixel breiten Monitor ändert das nichts (0.5 -> 2560x720).
-  # Ist das Fenster selbst schon schmaler als die Untergrenze, entfällt der Leistungsmodus.
-  MINW="${WOW_MIN_WIDTH:-1024}"
-  EFF=$(awk -v w="${CUR%x*}" -v s="$SCALE" -v m="$MINW" 'BEGIN{
-    e=s; if (w*s < m) { e = m/w }
-    if (e >= 1) { print "1.00" } else { printf "%.2f", e }
-  }')
-  if ! printf '%s' "$EFF" | grep -Eq '^0\.[0-9]{1,2}$'; then
-    echo "Leistungsmodus entfällt: Fenster ${CUR} ist nicht breiter als die Untergrenze ${MINW}."
-    SCALE=1; NAME=""
-  else
-    [ "$EFF" != "$SCALE" ] && echo "Leistungsmodus begrenzt: Faktor $SCALE -> $EFF (Untergrenze ${MINW} Pixel Breite)"
-    NW=$(awk -v w="${CUR%x*}" -v s="$EFF" 'BEGIN{printf "%d", int(w*s/8)*8}')
-    NH=$(awk -v h="${CUR#*x}" -v s="$EFF" 'BEGIN{printf "%d", int(h*s/2)*2}')
-    ML=$(cvt "$NW" "$NH" 60 2>/dev/null | sed -n 's/^Modeline //p' | tr -d '"')
-    NAME=${ML%% *}
-  fi
-  if [ -n "$NAME" ] && [ -n "$ORIG_MODE" ]; then
-    echo "$EFF $CUR" > "$SCALEFILE"          # für wow-resize: diese Größe (Vollbild) auch später verkleinern
-    xrandr --newmode $ML 2>/dev/null; xrandr --addmode "$OUT" "$NAME" 2>/dev/null
-    if timeout 30 xrandr --output "$OUT" --mode "$NAME"; then
-      trap 'rm -f "$SCALEFILE"; timeout 30 xrandr --output "$OUT" --mode "$ORIG_MODE" >/dev/null 2>&1' EXIT
-      sleep 2
+# ---- Bildschirm: Die Auflösung der VM folgt der Größe des UTM-Fensters (wow-resize); WoW übernimmt sie
+# beim Start. Leistungsmodus: echten kleineren Modus einstellen (z. B. 2560x720 statt 5120x1440); WoW
+# zeichnet ein Viertel der Pixel, UTM vergrößert das Bild. Nur die ERSTE Instanz stellt den Modus um.
+instances_register
+INSTANZ=$(instances_count)
+OUT=$(display_output)
+SCALE="${WOW_SCALE:-1}"; EFF="1.00"; MODE_SET=0
+if [ "$INSTANZ" -le 1 ]; then
+  scale_forget; rm -f "$WOW_ORIGMODE_FILE"
+  if [ -n "$OUT" ] && [ "$SCALE" != "1" ]; then
+    CUR=$(display_size); ORIG_MODE=$(display_mode_name)
+    read -r NW NH EFF <<< "$(scale_dims "${CUR%x*}" "${CUR#*x}" "$SCALE" "${WOW_MIN_WIDTH:-1024}")"
+    WANTED=$(awk -v s="$SCALE" 'BEGIN{printf "%.2f", s + 0}')     # awk, nicht printf: bash schriebe in der VM "0,50"
+    if [ "$EFF" = "1.00" ]; then
+      echo "Leistungsmodus entfällt: Fenster ${CUR} ist nicht breiter als die Untergrenze ${WOW_MIN_WIDTH:-1024}."
     else
-      rm -f "$SCALEFILE"
+      [ "$EFF" != "$WANTED" ] && echo "Leistungsmodus begrenzt: Faktor $WANTED -> $EFF (Untergrenze ${WOW_MIN_WIDTH:-1024} Pixel Breite)"
+      scale_remember "$EFF" "$CUR"          # für wow-resize: diese Größe (Vollbild) auch später verkleinern
+      [ -n "$ORIG_MODE" ] && printf '%s\n' "$ORIG_MODE" > "$WOW_ORIGMODE_FILE"
+      if mode_apply "$OUT" "$NW" "$NH"; then MODE_SET=1; sleep 2
+      else echo "Leistungsmodus: Moduswechsel fehlgeschlagen – es bleibt bei $CUR"; scale_forget; rm -f "$WOW_ORIGMODE_FILE"; fi
     fi
   fi
+else
+  echo "Instanz $INSTANZ: Bildschirmmodus bleibt, wie ihn die erste Instanz eingestellt hat."
+  r=$(scale_read) && EFF=${r%% *}
 fi
 
-# Aufloesung = aktueller Bildschirm der VM (Vollbild am Monitor oder am Laptop)
-R=$(xrandr 2>/dev/null | grep -o 'current [0-9]* x [0-9]*' | awk '{print $2"x"$4}')
-setkey() { grep -q "^SET $1 " "$C" && sed -i "s|^SET $1 .*|SET $1 \"$2\"|" "$C" || echo "SET $1 \"$2\"" >> "$C"; }
+# Auflösung = aktueller Bildschirm der VM (Vollbild am Monitor oder am Laptop)
+R=$(display_size)
+setkey() { if grep -q "^SET $1 " "$C"; then sed -i "s|^SET $1 .*|SET $1 \"$2\"|" "$C"; else echo "SET $1 \"$2\"" >> "$C"; fi; }
 if [ -n "$R" ]; then
   mkdir -p "$G/WTF"; [ -f "$C" ] || : > "$C"
   setkey gxResolution "$R"
@@ -110,9 +99,27 @@ if [ -n "$R" ]; then
   setkey gxVSync 0
 fi
 
-LOG="$LOGDIR/wow-$(date +%Y%m%d-%H%M%S).log"
+# Beim Ende: die letzte Instanz stellt den Bildschirm zurück. Eine Instanz, die ihn nicht selbst
+# umgestellt hat, liest den alten Modus aus der Datei der ersten.
+# shellcheck disable=SC2329   # läuft über trap
+on_exit() {
+  instances_unregister
+  if [ "$(instances_count)" -gt 0 ]; then
+    echo "Weitere Instanz läuft noch – Bildschirmmodus bleibt."
+    return 0
+  fi
+  if [ -r "$WOW_ORIGMODE_FILE" ] && [ -n "$OUT" ]; then
+    local orig; orig=$(head -1 "$WOW_ORIGMODE_FILE")
+    [ -n "$orig" ] && timeout 30 xrandr --output "$OUT" --mode "$orig" >/dev/null 2>&1
+  fi
+  scale_forget; rm -f "$WOW_ORIGMODE_FILE"
+}
+trap on_exit EXIT
+
+LOG="$WOW_LOGDIR/wow-$(date +%Y%m%d-%H%M%S)-$$.log"
 cd "$WINEPREFIX/drive_c/WoW" || exit 1
-echo "Start $(date -Is) Aufloesung=$R Skalierung=$SCALE wirksam=${EFF:-1} TSO=$FEX_TSOENABLED" > "$LOG"
+echo "Start $(date -Is) Instanz=$INSTANZ Aufloesung=$R Skalierung=$SCALE wirksam=$EFF Modus-gesetzt=$MODE_SET TSO=$FEX_TSOENABLED Skripte=$WOWMAC_GUEST_VERSION" > "$LOG"
 wine 'C:\WoW\Wow.exe' >> "$LOG" 2>&1
 rc=$?
 echo "Ende $(date -Is) Exit=$rc" >> "$LOG"
+exit $rc

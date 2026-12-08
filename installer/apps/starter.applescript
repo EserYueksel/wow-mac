@@ -1,14 +1,9 @@
--- __APPNAME__ – Starter (WoW-Mac), Fassung 3 vom 01.12.2026
--- Startet nur die Linux-VM "__VMNAME__" in UTM. WoW startet Eser selbst in der VM,
--- über eines der beiden Symbole auf dem Linux-Desktop:
---   „WoW 3.3.5a“            – normale Auflösung
---   „WoW 3.3.5a Leistung“   – kleinere Auflösung, mehr FPS
---
--- Geändert gegenüber Fassung 2:
---   * KEIN automatischer WoW-Start mehr. So kann das Fenster erst auf die gewünschte Größe
---     gezogen (oder mit ctrl-cmd-F ins Vollbild geschaltet) werden; WoW übernimmt die Auflösung
---     beim Start, und wow-resize zieht sie später nach.
---   * Kein automatisches Vollbild (schon in Fassung 2 entfallen).
+-- __APPNAME__ – Starter (WoW-Mac)
+-- Startet nur die Linux-VM "__VMNAME__" in UTM. WoW startet der Spieler selbst in der VM über eines der
+-- Symbole auf dem Linux-Desktop („World of Warcraft“ bzw. „World of Warcraft (Leistung)“) – so kann das
+-- UTM-Fenster vorher auf die gewünschte Größe gezogen oder mit ctrl-cmd-F ins Vollbild geschaltet werden;
+-- WoW übernimmt die Auflösung beim Start, wow-resize zieht sie später nach. Kein automatisches Vollbild,
+-- kein automatischer WoW-Start (der Selbsttest in lib/cmd-status.sh nagelt beides fest).
 property vmName : "__VMNAME__"
 
 on run
@@ -60,7 +55,7 @@ on run
 		end if
 		return
 	end try
-	-- Fertig: die VM fährt hoch. WoW startet Eser in der VM selbst.
+	-- Fertig: die VM fährt hoch. WoW startet der Spieler in der VM selbst.
 end run
 
 on noAutomation()

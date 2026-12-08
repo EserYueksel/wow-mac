@@ -1,48 +1,41 @@
 #!/bin/bash
 # wow-resize – passt die Auflösung der Linux-VM an die Größe des UTM-Fensters an.
-# Läuft in der grafischen Sitzung des Spieler-Benutzers (Autostart) und ersetzt die Bildschirmfunktion
-# von spice-vdagent: Dessen Auflösungswechsel ließ den Grafiktreiber virtio-gpu hängen
-# ("vblank wait timed out" / "flip_done timed out"), sobald das UTM-Fenster gezogen wurde.
+# Läuft in der grafischen Sitzung des Spieler-Benutzers (systemd-Benutzerdienst und XDG-Autostart, per
+# flock nur einmal) und ersetzt die Bildschirmfunktion von spice-vdagent: Dessen Auflösungswechsel ließ den
+# Grafiktreiber virtio-gpu hängen ("vblank wait timed out" / "flip_done timed out"), sobald das UTM-Fenster
+# gezogen wurde.
 #
 # So geht es stattdessen:
 #  - UTM meldet die Fenstergröße an QEMU; die VM sieht sie als bevorzugten Modus des Bildschirms
 #    (/sys/class/drm/card*-<Ausgang>/modes, erste Zeile).
-#  - Dieses Skript wartet, bis die Größe stabil ist, und setzt dann selbst einen passenden Modus (xrandr).
+#  - Dieses Skript wartet, bis die Größe stabil ist (dreimal gleich, ca. 1,2 s), und setzt dann selbst
+#    einen passenden Modus (xrandr). Danach wird das WoW-Fenster auf die neue Größe gebracht (fitwow).
 #  - Damit UTM das Fenster frei ziehen lässt, muss ein SPICE-Agent verbunden sein. Dafür läuft ein
 #    spice-vdagent an einem unsichtbaren Platzhalter-Bildschirm (Xvfb :9); er ändert am echten Bild nichts.
-#  - Leistungsmodus: wow-start legt $XDG_RUNTIME_DIR/wow-scale an ("FAKTOR BREITExHÖHE"). Meldet UTM genau
+#    Schalter: liegt ~/.config/wow-mac-noagent, läuft KEIN Platzhalter-Agent (Maus zuverlässiger, aber UTM
+#    lässt das Fenster dann nicht unter die VM-Auflösung verkleinern).
+#  - Leistungsmodus: wow-start merkt sich "FAKTOR BREITExHÖHE" (wow_common: scale_remember). Meldet UTM genau
 #    diese Größe (Vollbild), wird sie mit dem Faktor verkleinert; UTM vergrößert das Bild im Vollbild selbst.
-#
-# Fassung 9 (01.12.2026):
-#  - Schalter: liegt die Datei ~/.config/wow-mac-noagent, läuft KEIN Platzhalter-Agent. Zum Prüfen,
-#    ob der Agent für ein Fehlbild verantwortlich ist (z. B. Maustasten). Ohne Agent lässt UTM das
-#    Fenster nicht unter die VM-Auflösung verkleinern – Vergrößern und Vollbild gehen weiter.
-#  - Entprellung: die gemeldete Größe muss DREIMAL hintereinander gleich sein (ca. 1,2 s), bevor
-#    umgeschaltet wird. Vorher reichten zwei Messungen (0,4 s), wodurch beim langsamen Ziehen
-#    Zwischengrößen einzeln umgeschaltet wurden – jeder Wechsel kostet Sekunden.
-#  - Protokoll mit Zeitstempeln in ~/wow-logs/wow-resize.log (zum Nachmessen, wo Zeit verloren geht).
-#  - Selbstheilung: alle ~4 s wird geprüft, ob Auflösung und gemeldete Fenstergröße zusammenpassen;
-#    sonst wird nachgezogen. Nötig, weil nach dem Beenden von WoW der kleinere Modus des
-#    Leistungsmodus stehen bleiben konnte, ohne dass UTM eine neue Größe meldet. Eine
-#    liegengebliebene wow-scale (älter als 90 s, WoW läuft nicht) wird dabei entfernt.
-RT="${XDG_RUNTIME_DIR:-/tmp}"
-exec 9>"$RT/wow-resize.lock"; flock -n 9 || exit 0          # nur einmal pro Sitzung
-O=""; for i in $(seq 1 30); do O=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}'); [ -n "$O" ] && break; sleep 1; done
+#  - Selbstheilung: alle ~4 s wird geprüft, ob Auflösung und gemeldete Fenstergröße zusammenpassen; sonst
+#    wird nachgezogen. Eine liegengebliebene Leistungsmodus-Datei (älter als 90 s, WoW läuft nicht) wird entfernt.
+# Protokoll mit Zeitstempeln: ~/wow-logs/wow-resize.log
+. /usr/local/lib/wow-mac/wow-common.sh || exit 1
+version_flag "$@"
+wow_conf_load
+
+exec 9>"$WOW_RT/wow-resize.lock"; flock -n 9 || exit 0          # nur einmal pro Sitzung
+O=""; for _ in $(seq 1 30); do O=$(display_output); [ -n "$O" ] && break; sleep 1; done
 [ -n "$O" ] || exit 1
-S=$(ls -d /sys/class/drm/card*-"$O" 2>/dev/null | head -1)
-[ -r "$S/modes" ] || exit 1
+S=$(display_sysfs "$O") || exit 1
 ME=$(id -u)
 NOAGENT="$HOME/.config/wow-mac-noagent"
-LOG="$HOME/wow-logs/wow-resize.log"
-mkdir -p "$HOME/wow-logs" 2>/dev/null
-: > "$LOG" 2>/dev/null
-merk() { printf '%s %s\n' "$(date '+%H:%M:%S.%3N')" "$*" >> "$LOG" 2>/dev/null; }
-merk "wow-resize Fassung 9 gestartet, Ausgang $O, Agent $([ -e "$NOAGENT" ] && echo AUS || echo an)"
+wow_log_open wow-resize
+wow_log "wow-resize $WOWMAC_GUEST_VERSION gestartet, Ausgang $O, Agent $([ -e "$NOAGENT" ] && echo AUS || echo an)"
 
 agent() {   # Platzhalter-Bildschirm und SPICE-Agent (neu) starten, falls sie nicht laufen
   if [ -e "$NOAGENT" ]; then        # Schalter: Agent soll aus bleiben
     if pgrep -u "$ME" -x spice-vdagent >/dev/null || pgrep -u "$ME" -f '^Xvfb :9 ' >/dev/null; then
-      merk "Schalter wow-mac-noagent gefunden -> Platzhalter-Agent wird beendet"
+      wow_log "Schalter wow-mac-noagent gefunden -> Platzhalter-Agent wird beendet"
       pkill -u "$ME" -x spice-vdagent 2>/dev/null
       pkill -u "$ME" -f '^Xvfb :9 ' 2>/dev/null
     fi
@@ -51,31 +44,18 @@ agent() {   # Platzhalter-Bildschirm und SPICE-Agent (neu) starten, falls sie ni
   command -v Xvfb >/dev/null && command -v spice-vdagent >/dev/null || return 0
   if ! pgrep -u "$ME" -f '^Xvfb :9 ' >/dev/null; then
     pkill -u "$ME" -x spice-vdagent 2>/dev/null
-    merk "starte Xvfb :9"
+    wow_log "starte Xvfb :9"
     Xvfb :9 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 9>&- &
     sleep 1
   fi
-  pgrep -u "$ME" -x spice-vdagent >/dev/null || { merk "starte spice-vdagent an :9"; DISPLAY=:9 spice-vdagent -x >/dev/null 2>&1 9>&- & }
+  pgrep -u "$ME" -x spice-vdagent >/dev/null || { wow_log "starte spice-vdagent an :9"; DISPLAY=:9 spice-vdagent -x >/dev/null 2>&1 9>&- & }
 }
-cursize() { xrandr 2>/dev/null | grep -o 'current [0-9]* x [0-9]*' | awk '{print $2"x"$4}'; }
-setmode() { # BREITE HÖHE – eigenen Modus anlegen und einschalten, den vorherigen eigenen Modus entfernen
-  local w=$1 h=$2 n="wow_${1}x${2}" ht vt clk old
-  [ "$(cursize)" = "${w}x${h}" ] && return 0
-  if ! xrandr | grep -q "^ *$n "; then
-    ht=$((w+160)); vt=$((h+30)); clk=$(awk -v a=$ht -v b=$vt 'BEGIN{printf "%.2f", a*b*60/1000000}')
-    xrandr --newmode "$n" "$clk" "$w" $((w+48)) $((w+80)) "$ht" "$h" $((h+3)) $((h+8)) "$vt" -hsync +vsync 2>/dev/null
-    xrandr --addmode "$O" "$n" 2>/dev/null
-  fi
-  timeout 30 xrandr --output "$O" --mode "$n" || return 1
-  for old in $(xrandr | awk '$1 ~ /^wow_[0-9]+x[0-9]+$/ {print $1}'); do
-    [ "$old" = "$n" ] || { xrandr --delmode "$O" "$old" 2>/dev/null; xrandr --rmmode "$old" 2>/dev/null; }
-  done
-}
-wowids() { # Fenster-IDs von WoW; direkt nach einem Moduswechsel antwortet die Suche manchmal erst beim zweiten Mal
+
+wowids() { # Fenster-IDs aller WoW-Instanzen; direkt nach einem Moduswechsel antwortet die Suche manchmal erst beim zweiten Mal
   command -v xdotool >/dev/null || return 0
-  pgrep -f 'C:\\WoW\\Wow.exe' >/dev/null || return 0
-  local r t
-  for t in 1 2 3 4 5 6; do
+  wow_running || return 0
+  local r
+  for _ in 1 2 3 4 5 6; do
     r=$(xdotool search --name '^World of Warcraft$' 2>/dev/null); [ -n "$r" ] && { echo "$r"; return 0; }
     sleep 0.4
   done
@@ -86,24 +66,24 @@ fitwow() { # WoW-Fenster auf die neue Bildschirmgröße bringen (nach dem Modusw
   #    Änderung neu: Vorgabe zurücksetzen und Größe setzen, bis sie stimmt. Das Spiel zeichnet dann in der neuen Größe.
   # 3. Wieder als Vollbildfenster kennzeichnen, sonst hält der Fenstermanager es unterhalb der Leiste.
   command -v xdotool >/dev/null && command -v xprop >/dev/null || return 0
-  local id cs t; cs=$(cursize); [ -n "$cs" ] || return 0
+  local id cs; cs=$(display_size); [ -n "$cs" ] || return 0
   geo() { xdotool getwindowgeometry "$1" 2>/dev/null | awk '/Geometry/{print $2}'; }
   for id in $(wowids); do
     if command -v wmctrl >/dev/null; then
       wmctrl -i -r "$id" -b remove,fullscreen 2>/dev/null
-      for t in 1 2 3 4 5 6 7 8 9 10; do     # warten, bis der Fenstermanager das Kennzeichen wirklich abgenommen hat
+      for _ in 1 2 3 4 5 6 7 8 9 10; do     # warten, bis der Fenstermanager das Kennzeichen wirklich abgenommen hat
         xprop -id "$id" _NET_WM_STATE 2>/dev/null | grep -q FULLSCREEN || break; sleep 0.3
       done
       sleep 0.3
     fi
     if [ "$(geo "$id")" != "$cs" ]; then
-      for t in 1 2 3 4 5 6 7 8 9 10; do
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
         xprop -id "$id" -f WM_NORMAL_HINTS 32i -set WM_NORMAL_HINTS "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0" 2>/dev/null
         xdotool windowsize "$id" "${cs%x*}" "${cs#*x}" 2>/dev/null
         sleep 0.4
         [ "$(geo "$id")" = "$cs" ] && break
       done
-      for t in 1 2 3 4 5 6 7 8 9 10; do     # Wine hat die neue Größe verarbeitet, sobald es seine Vorgabe neu geschrieben hat
+      for _ in 1 2 3 4 5 6 7 8 9 10; do     # Wine hat die neue Größe verarbeitet, sobald es seine Vorgabe neu geschrieben hat
         xprop -id "$id" WM_NORMAL_HINTS 2>/dev/null | grep -q "minimum size: ${cs%x*} by ${cs#*x}" && break; sleep 0.3
       done
     fi
@@ -112,68 +92,46 @@ fitwow() { # WoW-Fenster auf die neue Bildschirmgröße bringen (nach dem Modusw
   done
 }
 apply() { # BREITExHÖHE wie von UTM gemeldet
-  local w=${1%x*} h=${1#*x} sc base
-  case "$w$h" in ''|*[!0-9]*) return 0;; esac
+  local z w h
+  z=$(wanted_size "$1") || return 0
+  w=${z%x*}; h=${z#*x}
   [ "$w" -ge 320 ] && [ "$h" -ge 200 ] || return 0
-  if [ -r "$RT/wow-scale" ]; then
-    read -r sc base < "$RT/wow-scale"
-    if [ "$base" = "$1" ] && printf '%s' "$sc" | grep -Eq '^0\.[0-9]{1,2}$'; then
-      w=$(awk -v w="$w" -v s="$sc" 'BEGIN{printf "%d", int(w*s/8)*8}'); h=$(awk -v h="$h" -v s="$sc" 'BEGIN{printf "%d", int(h*s/2)*2}')
-    fi
-  fi
-  [ "$(cursize)" = "${w}x${h}" ] && return 0
-  merk "umschalten auf ${w}x${h} (UTM meldet $1) ..."
-  setmode "$w" "$h" || { merk "xrandr fehlgeschlagen"; return 1; }
-  merk "Modus steht, passe das WoW-Fenster an"
+  [ "$(display_size)" = "$z" ] && return 0
+  wow_log "umschalten auf $z (UTM meldet $1) ..."
+  mode_apply "$O" "$w" "$h" || { wow_log "xrandr fehlgeschlagen"; return 1; }
+  wow_log "Modus steht, passe das WoW-Fenster an"
   sleep 0.4; fitwow
-  merk "fertig, Bildschirm ist $(cursize)"
-}
-
-# soll() – welche Auflösung bei gemeldeter Größe $1 richtig wäre (mit Leistungsmodus gerechnet)
-soll() {
-  local w=${1%x*} h=${1#*x} sc base
-  case "$w$h" in ''|*[!0-9]*) return 1;; esac
-  if [ -r "$RT/wow-scale" ]; then
-    read -r sc base < "$RT/wow-scale"
-    if [ "$base" = "$1" ] && printf '%s' "$sc" | grep -Eq '^0\.[0-9]{1,2}$'; then
-      w=$(awk -v w="$w" -v s="$sc" 'BEGIN{printf "%d", int(w*s/8)*8}')
-      h=$(awk -v h="$h" -v s="$sc" 'BEGIN{printf "%d", int(h*s/2)*2}')
-    fi
-  fi
-  echo "${w}x${h}"
+  wow_log "fertig, Bildschirm ist $(display_size)"
 }
 
 agent
 last=$(head -1 "$S/modes" 2>/dev/null); pending=""; n=0; gleich=0
-[ -r "$RT/wow-scale" ] || { [ -n "$last" ] && [ "$last" != "$(cursize)" ] && pending="$last"; }
+[ -r "$WOW_SCALE_FILE" ] || { [ -n "$last" ] && [ "$last" != "$(display_size)" ] && pending="$last"; }
 while sleep 0.4; do
   p=$(head -1 "$S/modes" 2>/dev/null); [ -n "$p" ] || continue
   # Entprellung: erst handeln, wenn die Größe dreimal hintereinander gleich gelesen wurde.
   if [ "$p" != "$last" ]; then last="$p"; pending="$p"; gleich=0; continue; fi
   if [ -n "$pending" ]; then
-    gleich=$((gleich+1))
+    gleich=$((gleich + 1))
     [ "$gleich" -lt 3 ] && continue
     apply "$pending"; pending=""; gleich=0
   fi
-  n=$((n+1))
+  n=$((n + 1))
   [ $((n % 12)) -eq 0 ] && agent
-  # Selbstheilung (Fassung 9): alle ~4 s prüfen, ob Auflösung und Fenstergröße zusammenpassen.
-  # Nötig, weil nach dem Beenden von WoW der Leistungsmodus-Modus stehen bleiben kann, ohne dass
-  # UTM eine neue Größe meldet – vorher merkte das niemand und die VM blieb krumm.
+  # Selbstheilung: alle ~4 s prüfen, ob Auflösung und Fenstergröße zusammenpassen. Nötig, weil nach dem
+  # Beenden von WoW der Leistungsmodus-Modus stehen bleiben kann, ohne dass UTM eine neue Größe meldet.
   if [ $((n % 10)) -eq 0 ]; then
-    # Liegengebliebene wow-scale aufräumen: WoW läuft nicht mehr, die Datei ist aber älter als
-    # 90 s (also nicht von einem gerade laufenden Start). Sonst hielte sie den kleinen Modus fest.
-    if [ -r "$RT/wow-scale" ] && ! pgrep -f 'C:\\WoW\\Wow.exe' >/dev/null; then
-      alter=$(( $(date +%s) - $(stat -c %Y "$RT/wow-scale" 2>/dev/null || echo 0) ))
+    if [ -r "$WOW_SCALE_FILE" ] && ! wow_running; then
+      alter=$(( $(date +%s) - $(stat -c %Y "$WOW_SCALE_FILE" 2>/dev/null || echo 0) ))
       if [ "$alter" -gt 90 ]; then
-        merk "wow-scale ist liegengeblieben (${alter}s alt, WoW läuft nicht) -> entfernt"
-        rm -f "$RT/wow-scale"
+        wow_log "Leistungsmodus-Datei ist liegengeblieben (${alter}s alt, WoW läuft nicht) -> entfernt"
+        scale_forget; rm -f "$WOW_ORIGMODE_FILE"
       fi
     fi
-    z=$(soll "$p") || continue
-    c=$(cursize)
+    z=$(wanted_size "$p") || continue
+    c=$(display_size)
     if [ -n "$z" ] && [ -n "$c" ] && [ "$z" != "$c" ]; then
-      merk "Selbstheilung: Bildschirm ist $c, richtig wäre $z (UTM meldet $p)"
+      wow_log "Selbstheilung: Bildschirm ist $c, richtig wäre $z (UTM meldet $p)"
       apply "$p"
     fi
   fi

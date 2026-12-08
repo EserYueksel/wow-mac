@@ -21,7 +21,11 @@ on run
 
 	-- schon eingerichtet?
 	if my val(pf, "INSTALLED") is "1" then
-		set b to button returned of (display dialog "WoW-Mac ist auf diesem Mac schon eingerichtet." & return & return & "„Reparieren“ bringt die Einrichtung auf den Stand dieser Version " & ver & ": neue Startskripte in der Linux-VM, Einrichtung wiederholen, Start-Apps neu anlegen. Spielstand und Einstellungen bleiben erhalten." & return & return & "Bitte WoW vorher beenden." buttons {"Abbrechen", "Deinstallieren …", "Reparieren"} cancel button "Abbrechen" default button 3 with title "WoW-Mac " & ver)
+		set iv to my val(pf, "INSTALLED_VERSION")
+		set standTxt to "WoW-Mac ist auf diesem Mac schon eingerichtet."
+		if iv is not "" and iv is not ver then set standTxt to "WoW-Mac " & iv & " ist auf diesem Mac eingerichtet; dies ist Version " & ver & "."
+		if iv is ver then set standTxt to "WoW-Mac " & ver & " ist auf diesem Mac schon eingerichtet (aktueller Stand)."
+		set b to button returned of (display dialog standTxt & return & return & "„Reparieren“ bringt die Einrichtung auf den Stand dieser Version " & ver & ": neue Skripte in der Linux-VM, Einrichtung wiederholen, Start-Apps neu anlegen. Spielstand und Einstellungen bleiben erhalten." & return & return & "Bitte WoW vorher beenden." buttons {"Abbrechen", "Deinstallieren …", "Reparieren"} cancel button "Abbrechen" default button 3 with title "WoW-Mac " & ver)
 		if b is "Reparieren" then
 			set rArgs to "repair --gui"
 			if my val(pf, "PERF_APP") is "" then

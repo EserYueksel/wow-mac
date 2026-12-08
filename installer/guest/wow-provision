@@ -2,11 +2,14 @@
 # wow-provision – richtet WoW 3.3.5a in der Linux-VM ein (läuft als root).
 # Erster Lauf: automatisch über cloud-init. Spaeter: "Reparieren" vom Mac aus. Jeder Schritt ist wiederholbar.
 # Fortschritt: /var/lib/wow-mac/status (liest der Mac über den Gastagenten), Protokoll: /var/log/wow-provision.log
+# Braucht die Bibliothek /usr/local/lib/wow-mac/wow-common.sh (Versionsnummer, Einstellungen).
 set -u
-. /etc/wow-mac.conf
-# Nachtraege des Installers (z. B. Versionsnummern beim Reparieren). Die Hauptdatei entsteht nur
-# bei der Erstinstallation; aeltere VMs kennen neuere Schluessel sonst nicht.
-for _f in /etc/wow-mac.conf.d/*.conf; do [ -r "$_f" ] && . "$_f"; done
+# Gemeinsame Bibliothek (schreibt cloud-init bzw. "Reparieren" vor diesem Skript nach /usr/local/lib/wow-mac)
+if ! . /usr/local/lib/wow-mac/wow-common.sh 2>/dev/null; then
+  mkdir -p /var/lib/wow-mac; printf 'FEHLER|%s\n' "/usr/local/lib/wow-mac/wow-common.sh fehlt - bitte den Installer erneut oeffnen und \"Reparieren\" waehlen." >> /var/lib/wow-mac/status; exit 1
+fi
+version_flag "$@"
+wow_conf_load      # /etc/wow-mac.conf + Nachträge in /etc/wow-mac.conf.d (Versionsnummern vom Reparieren)
 U="${WOW_USER:-}"; H="/home/$U"
 S=/var/lib/wow-mac; D=/var/cache/wow-mac
 mkdir -p "$S" "$D"
@@ -79,7 +82,7 @@ have_hangover() {
 if ! have_hangover; then
   cd "$D" || fail "Ordner $D"
   ok=0
-  for i in 1 2 3 4; do
+  for _ in 1 2 3 4; do
     if [ -f "$A" ] && echo "$HANGOVER_SHA256  $A" | sha256sum -c --status; then ok=1; break; fi
     [ -f "$A" ] && [ "$(stat -c %s "$A")" -ge 305000000 ] && rm -f "$A"   # vollständig, aber falsch -> neu laden
     curl -fL --retry 3 --retry-delay 5 -sS -C - -o "$A" "$URL" || sleep 10
@@ -143,10 +146,11 @@ E
 # Fenstergröße: wow-resize stellt die Auflösung auf die Größe des UTM-Fensters ein und ersetzt dabei die
 # Bildschirmfunktion von spice-vdagent (deren Auflösungswechsel ließ den Grafiktreiber hängen).
 # Der normale Autostart von spice-vdagent wird deshalb für diesen Benutzer abgeschaltet.
-for p in xvfb xdotool wmctrl; do
+for p in xvfb xdotool wmctrl xinput zenity; do
   dpkg -s "$p" >/dev/null 2>&1 || NEED="${NEED:-} $p"
 done
-if [ -n "${NEED:-}" ]; then $APT install $NEED || { apt-get -q update; $APT install $NEED; } || st "WARNUNG|Pakete$NEED fehlen - das Fenster lässt sich evtl. nicht frei ziehen"; fi
+# shellcheck disable=SC2086   # Paketliste soll in Wörter zerfallen
+if [ -n "${NEED:-}" ]; then $APT install $NEED || { apt-get -q update; $APT install $NEED; } || st "WARNUNG|Pakete$NEED fehlen - Fenstergröße, Maus-Diagnose oder Dialoge gehen evtl. nicht"; fi
 if [ -x /usr/local/bin/wow-resize ]; then
   # Achtung: KEIN NoDisplay=true. Bis 1.2.0 stand es hier, und xfce4-session hat den Eintrag
   # deshalb übersprungen - wow-resize startete nie automatisch, das Fenster zog nicht mit.
@@ -225,6 +229,15 @@ Icon=system-shutdown
 Terminal=false
 Categories=System;
 E
+cat > "$H/Desktop/Maus reparieren.desktop" <<'E'
+[Desktop Entry]
+Type=Application
+Name=Maus reparieren
+Comment=Wenn der Linksklick klemmt: Zustand protokollieren (~/wow-logs/maus-*.log) und alle Tasten lösen
+Exec=/usr/local/bin/wow-maus-reparieren
+Icon=input-mouse
+Terminal=false
+E
 cat > "$H/Desktop/VM herunterfahren.desktop" <<'E'
 [Desktop Entry]
 Type=Application
@@ -234,7 +247,7 @@ Exec=sh -c "systemctl poweroff || xfce4-session-logout --halt"
 Icon=system-shutdown
 Terminal=false
 E
-chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" \
+chmod +x "$H/Desktop/WoW.desktop" "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/Maus reparieren.desktop" \
          "$H/Desktop/VM herunterfahren.desktop" "$H/Desktop/WoW beenden und VM aus.desktop"
 # Xfce-Tastenkürzel abschalten (WoW braucht keins davon). Grund: Gibt man die Maus mit Ctrl+Option frei,
 # sieht die VM das Loslassen der Tasten nicht mehr – Ctrl+Alt bleiben für Linux „gedrückt“, und Spieltasten
@@ -251,6 +264,10 @@ if [ -n "$BUS" ] && pgrep -u "$U" -x xfconfd >/dev/null; then
     xq -p "/$p/custom/override" -n -t bool -s true
     xq -l | grep "^/$p/custom/" | grep -v '/override$' | while IFS= read -r k; do xq -p "$k" -r; done
   done
+  # Einziges Kürzel, das bleibt: Alt+Tab (Mac: Wahltaste+Tab) zum Wechseln zwischen mehreren WoW-Fenstern.
+  # WoW selbst benutzt Alt+Tab nicht; der Tastenwächter löst ein hängendes Alt nach 3 s von selbst.
+  xq -p "/xfwm4/custom/<Alt>Tab" -n -t string -s cycle_windows_key
+  xq -p "/xfwm4/custom/<Alt><Shift>Tab" -n -t string -s cycle_reverse_windows_key
   echo "Tastenkürzel (live) übrig: $(xq -l | grep -c '/custom/<')"
 else
   cat > "$X/xfce4-keyboard-shortcuts.xml" <<'E'
@@ -264,11 +281,13 @@ else
   <property name="xfwm4" type="empty">
     <property name="custom" type="empty">
       <property name="override" type="bool" value="true"/>
+      <property name="&lt;Alt&gt;Tab" type="string" value="cycle_windows_key"/>
+      <property name="&lt;Alt&gt;&lt;Shift&gt;Tab" type="string" value="cycle_reverse_windows_key"/>
     </property>
   </property>
 </channel>
 E
-  echo "Tastenkürzel: Datei vorgegeben"
+  echo "Tastenkürzel: Datei vorgegeben (nur Alt+Tab bleibt)"
 fi
 chown -R "$U:$U" "$H/.config" "$H/Desktop"
 # Tastenwächter: löst hängende Ctrl/Alt/Cmd, wenn die VM das Loslassen nicht mitbekommt (siehe wow-tastenwaechter)
@@ -293,28 +312,40 @@ else
   st "WARNUNG|Tastenwächter fehlt (/usr/local/sbin/wow-tastenwaechter)"
 fi
 amixer -c 0 -q sset Master 100% unmute 2>/dev/null; amixer -c 0 -q sset PCM 100% unmute 2>/dev/null; alsactl store 2>/dev/null || true
-# Läuft schon eine Sitzung ohne wow-resize (Aktualisierung von einer älteren Version), die Oberfläche einmal
-# neu starten, damit der Autostart greift. WoW läuft dabei nicht: "Reparieren" prüft das vorher.
-if [ -x /usr/local/bin/wow-resize ] && systemctl is-active -q lightdm && pgrep -u "$U" -x xfce4-session >/dev/null \
-   && ! pgrep -u "$U" -f '/usr/local/bin/wow-resize' >/dev/null; then
-  systemctl restart lightdm || true
+# Läuft schon eine Sitzung ohne wow-resize (Aktualisierung von einer älteren Version) oder mit einem
+# wow-resize, das älter ist als die gerade erneuerte Datei, die Oberfläche einmal neu starten, damit die
+# neue Fassung läuft. WoW läuft dabei nicht: "Reparieren" prüft das vorher.
+if [ -x /usr/local/bin/wow-resize ] && systemctl is-active -q lightdm && pgrep -u "$U" -x xfce4-session >/dev/null; then
+  _rp=$(pgrep -u "$U" -f '/usr/local/bin/wow-resize' | head -1)
+  _neu=0
+  if [ -z "$_rp" ]; then
+    _neu=1; echo "wow-resize läuft nicht -> Oberfläche wird neu gestartet"
+  else
+    _et=$(ps -o etimes= -p "$_rp" 2>/dev/null | tr -d ' ')
+    _start=$(( $(date +%s) - ${_et:-0} ))
+    if [ "$_start" -lt "$(stat -c %Y /usr/local/bin/wow-resize)" ]; then
+      _neu=1; echo "wow-resize läuft noch in der alten Fassung -> Oberfläche wird neu gestartet"
+    fi
+  fi
+  [ "$_neu" = 1 ] && { systemctl restart lightdm || true; }
 fi
 
 # ---------------------------------------------------------------- 4
 step 4 "Wine-Umgebung für WoW anlegen"
 P="$H/.wine-wow"
-WENV="WINEPREFIX=$P HODLL=libwow64fex.dll WINEDLLOVERRIDES=mscoree,mshtml= WINEDEBUG=-all"
+# wine_as_user SEKUNDEN BEFEHL... – Wine-Befehl als Spieler-Benutzer mit der WoW-Umgebung und Zeitlimit
+wine_as_user() { local t=$1; shift; asuser env WINEPREFIX="$P" HODLL=libwow64fex.dll WINEDLLOVERRIDES=mscoree,mshtml= WINEDEBUG=-all timeout "$t" "$@"; }
 if [ ! -f "$P/system.reg" ]; then
-  asuser env $WENV timeout 900 wineboot -i || true
-  asuser env $WENV timeout 120 wineserver -w || true
+  wine_as_user 900 wineboot -i || true
+  wine_as_user 120 wineserver -w || true
 fi
 [ -f "$P/system.reg" ] || fail "Wine-Umgebung konnte nicht angelegt werden"
-asuser env $WENV timeout 120 wine reg add 'HKCU\Keyboard Layout\Preload' /v 1 /t REG_SZ /d "$WINE_KBD" /f
-asuser env $WENV timeout 120 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win7 /f
-asuser env $WENV timeout 120 wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d "" /f
-asuser env $WENV timeout 120 wine reg add 'HKCU\Software\Wine\DllOverrides' /v mshtml /t REG_SZ /d "" /f
+wine_as_user 120 wine reg add 'HKCU\Keyboard Layout\Preload' /v 1 /t REG_SZ /d "$WINE_KBD" /f
+wine_as_user 120 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win7 /f
+wine_as_user 120 wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d "" /f
+wine_as_user 120 wine reg add 'HKCU\Software\Wine\DllOverrides' /v mshtml /t REG_SZ /d "" /f
 asuser ln -sfn /mnt/wow "$P/drive_c/WoW"
-asuser env $WENV timeout 60 wineserver -k || true
+wine_as_user 60 wineserver -k || true
 
 # ---------------------------------------------------------------- 5
 step 5 "Spielordner prüfen"
@@ -331,10 +362,10 @@ step 6 "Programmsymbol und Aufräumen"
 if [ ! -s "$S/wow-icon.png" ]; then
   rm -rf "$S/ico" && mkdir -p "$S/ico"
   wrestool -x -t 14 -o "$S/ico" "$E" 2>/dev/null
-  I=$(ls "$S"/ico/*.ico 2>/dev/null | head -1)
+  I=$(find "$S/ico" -maxdepth 1 -name "*.ico" 2>/dev/null | head -1)
   if [ -n "$I" ]; then
     icotool -x -o "$S/ico" "$I" 2>/dev/null
-    B=$(ls "$S"/ico/*.png 2>/dev/null | awk -F_ '{split($NF,a,"x"); print a[1]" "$0}' | sort -n | tail -1 | cut -d' ' -f2-)
+    B=$(find "$S/ico" -maxdepth 1 -name "*.png" 2>/dev/null | awk -F_ '{split($NF,a,"x"); print a[1]" "$0}' | sort -n | tail -1 | cut -d' ' -f2-)
     [ -n "$B" ] && cp "$B" "$S/wow-icon.png"
   fi
 fi
@@ -350,7 +381,9 @@ sync
 _leer=""
 for _d in "$H/.config/autostart/wow-resize.desktop" "$H/.config/autostart/spice-vdagent.desktop" \
           "$H/.config/systemd/user/wow-resize.service" "$H/Desktop/WoW.desktop" \
-          "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop"; do
+          "$H/Desktop/WoW Leistung.desktop" "$H/Desktop/VM herunterfahren.desktop" \
+          "$H/Desktop/Maus reparieren.desktop" "$H/Desktop/WoW beenden und VM aus.desktop" \
+          /usr/local/lib/wow-mac/wow-common.sh /usr/local/bin/wow-start /usr/local/bin/wow-resize; do
   [ -s "$_d" ] || _leer="$_leer $(basename "$_d")"
 done
 [ -z "$_leer" ] || fail "Diese Dateien blieben leer:$_leer. Bitte „Reparieren“ wiederholen und die VM danach über das Symbol „VM herunterfahren“ beenden, nicht über den Stopp-Knopf in UTM."

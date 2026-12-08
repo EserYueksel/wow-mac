@@ -1,0 +1,39 @@
+#!/bin/bash
+# wow-maus-reparieren – wenn die VM keinen Linksklick mehr annimmt: Zustand von Maus und Tastatur
+# protokollieren (nach ~/wow-logs/maus-<Datum>.log) und dann alle Maustasten und Sondertasten lösen.
+# Läuft in der Sitzung des Spieler-Benutzers; Desktop-Symbol „Maus reparieren“ (bei klemmendem Linksklick
+# per Rechtsklick → Öffnen). Erst messen, dann lösen – das Protokoll zeigt, ob eine Taste hing (button[1]=down)
+# oder ob die Ursache woanders liegt.
+. /usr/local/lib/wow-mac/wow-common.sh || exit 1
+version_flag "$@"
+mkdir -p "$WOW_LOGDIR"
+LOG="$WOW_LOGDIR/maus-$(date +%Y%m%d-%H%M%S).log"
+
+pointer_ids() { xinput list --id-only 2>/dev/null | while read -r id; do
+  xinput list --name-only "$id" 2>/dev/null | grep -qiE 'mouse|pointer|tablet|touch' && echo "$id"; done; }
+tastenlage() {   # Tastenzustand aller Zeigegeräte (button[N]=down heißt: gedrückt)
+  local id
+  for id in $(pointer_ids); do
+    printf -- '-- %s (%s)\n' "$id" "$(xinput list --name-only "$id" 2>/dev/null)"
+    xinput --query-state "$id" 2>/dev/null | grep -E 'button\[|valuator\[' | tr '\n' ' '; echo
+  done
+}
+{
+  echo "wow-maus-reparieren $WOWMAC_GUEST_VERSION – $(date -Is)"
+  echo "== Geräte"; xinput list 2>&1
+  echo "== Tastenlage VORHER"; tastenlage
+  echo "== Zeiger: $(xdotool getmouselocation 2>&1)"
+  echo "== Aktives Fenster: $(xdotool getactivewindow getwindowname 2>&1)"
+  echo "== Bildschirm: $(display_size), UTM meldet $(display_reported), Leistungsmodus: $(scale_read || echo nein)"
+  echo "== Prozesse"; pgrep -a -f 'spice-vdagent|Xvfb|wow-resize|Wow.exe' 2>/dev/null
+  echo "== Agent-Schalter: $([ -e "$HOME/.config/wow-mac-noagent" ] && echo "wow-mac-noagent gesetzt (Agent aus)" || echo "nicht gesetzt (Agent an)")"
+  echo "== Lösen"
+  xdotool mouseup 1 2 3 2>&1 && echo "Maustasten 1-3 gelöst"
+  xdotool keyup ctrl alt shift super 2>&1 && echo "Ctrl/Alt/Shift/Super gelöst"
+  sleep 0.3
+  echo "== Tastenlage NACHHER"; tastenlage
+} > "$LOG" 2>&1
+echo "Protokoll: $LOG"
+command -v zenity >/dev/null && zenity --info --timeout=6 --text="Maus und Tasten gelöst. Zustand protokolliert nach:
+$LOG" 2>/dev/null
+exit 0

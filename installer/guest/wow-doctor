@@ -1,0 +1,70 @@
+#!/bin/bash
+# wow-doctor – Diagnosebericht aus der VM (läuft als root, vom Mac über den Gastagenten gestartet:
+# "wowmac.sh doctor" holt die Datei danach ab). Schreibt /var/lib/wow-mac/doctor.txt, letzte Zeile "ENDE".
+# Ändert nichts. Enthält keine Kontodaten: aus Config.wtf nur Grafik- und FPS-Schlüssel.
+. /usr/local/lib/wow-mac/wow-common.sh || exit 1
+version_flag "$@"
+wow_conf_load
+U="${WOW_USER:-wow}"; H="/home/$U"
+ID=$(id -u "$U" 2>/dev/null)
+OUT=/var/lib/wow-mac/doctor.txt
+mkdir -p /var/lib/wow-mac
+asuser() { sudo -u "$U" env DISPLAY=:0 XAUTHORITY="$H/.Xauthority" XDG_RUNTIME_DIR="/run/user/$ID" HOME="$H" \
+           DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$ID/bus" timeout 20 "$@"; }
+[ -n "$ID" ] && wow_rt_set "/run/user/$ID"
+sec() { printf '\n== %s\n' "$*"; }
+{
+  echo "wow-doctor $WOWMAC_GUEST_VERSION – $(date -Is) – $(hostname)"
+  sec "Versionen"
+  for f in /usr/local/bin/wow-start /usr/local/bin/wow-launch /usr/local/bin/wow-resize /usr/local/bin/wow-maus-reparieren /usr/local/sbin/wow-provision; do
+    printf '%-22s %s  (%s Bytes)\n' "$(basename "$f")" "$("$f" --version 2>/dev/null || echo fehlt)" "$(stat -c %s "$f" 2>/dev/null || echo 0)"
+  done
+  echo "Hangover: $(dpkg-query -W -f='${Package} ${Version}\n' 'hangover-*' 2>/dev/null | tr '\n' ';')"
+  echo "Wine: $(asuser env WINEPREFIX="$H/.wine-wow" HODLL=libwow64fex.dll wine --version 2>/dev/null)"
+  echo "Kernel: $(uname -r)  Betrieb seit: $(uptime -p 2>/dev/null)"
+  sec "Einstellungen"
+  cat /etc/wow-mac.conf 2>/dev/null; cat /etc/wow-mac.conf.d/*.conf 2>/dev/null
+  echo "-- $H/.config/wow-mac.conf:"; cat "$H/.config/wow-mac.conf" 2>/dev/null || echo "(keine)"
+  echo "Agent-Schalter wow-mac-noagent: $([ -e "$H/.config/wow-mac-noagent" ] && echo gesetzt || echo "nicht gesetzt")"
+  sec "Speicher und Dateisystem"
+  free -m | head -2
+  grep -E ' / | /mnt/wow ' /proc/mounts
+  df -h / /mnt/wow 2>/dev/null
+  sec "Spielordner"
+  ls -la /mnt/wow/Wow.exe /mnt/wow/WoW.exe 2>/dev/null
+  grep -E '^SET (gx|max|ffx|Sound_Enable)' /mnt/wow/WTF/Config.wtf 2>/dev/null
+  sec "Grafik"
+  for s in /sys/class/drm/card*-Virtual-*/modes; do [ -r "$s" ] && { echo "$s: $(head -3 "$s" | tr '\n' ' ')"; }; done
+  asuser xrandr 2>/dev/null | head -12
+  echo "-- Kernel (virtio/drm/flip/vblank), letzte Zeilen:"
+  journalctl -k --no-pager 2>/dev/null | grep -iE 'virtio|drm|flip_done|vblank' | tail -8
+  sec "Eingabe"
+  asuser xinput list 2>&1
+  for id in $(asuser xinput list --id-only 2>/dev/null); do
+    n=$(asuser xinput list --name-only "$id" 2>/dev/null)
+    case "$n" in *[Mm]ouse*|*[Pp]ointer*|*[Tt]ablet*|*[Tt]ouch*)
+      echo "-- $id ($n): $(asuser xinput --query-state "$id" 2>/dev/null | grep -E 'button\[' | tr '\n' ' ')";;
+    esac
+  done
+  echo "Zeiger: $(asuser xdotool getmouselocation 2>&1)"
+  sec "Prozesse"
+  pgrep -a -f 'spice-vdagent|Xvfb|wow-resize|wow-tastenwaechter|Wow.exe|wineserver|lightdm|xfce4-session' 2>/dev/null
+  echo "WoW läuft: $(wow_running && echo ja || echo nein); Instanzen (wow-start): $(instances_count 2>/dev/null); Leistungsmodus: $(scale_read 2>/dev/null || echo nein)"
+  sec "Dienste"
+  echo "lightdm: $(systemctl is-active lightdm)  wow-tastenwaechter: $(systemctl is-active wow-tastenwaechter)  wow-resize (Benutzer): $(asuser systemctl --user is-active wow-resize 2>/dev/null)"
+  journalctl -u wow-tastenwaechter -n 5 --no-pager -o cat 2>/dev/null
+  sec "Autostart-Dateien (0 Bytes = verloren beim harten Ausschalten)"
+  ls -la "$H/.config/autostart/" "$H/.config/systemd/user/wow-resize.service" "$H/Desktop/" 2>/dev/null
+  sec "Einrichtung"
+  tail -5 /var/lib/wow-mac/status 2>/dev/null
+  tail -8 /var/log/wow-provision.log 2>/dev/null
+  sec "Protokolle des Spielers"
+  echo "-- wow-resize.log (letzte 30 Zeilen):"; tail -30 "$H/wow-logs/wow-resize.log" 2>/dev/null
+  # shellcheck disable=SC2012   # eigene Dateinamen; das neueste Spielprotokoll
+  f=$(ls -t "$H"/wow-logs/wow-2*.log 2>/dev/null | head -1)
+  echo "-- $f (letzte 15 Zeilen):"; [ -n "$f" ] && tail -15 "$f"
+  for f in "$H"/wow-logs/maus-*.log; do [ -f "$f" ] && { echo "-- $f:"; cat "$f"; }; done
+  echo; echo "ENDE"
+} > "$OUT.tmp" 2>&1
+mv -f "$OUT.tmp" "$OUT"; chmod 644 "$OUT"; sync
+echo "Bericht: $OUT"
