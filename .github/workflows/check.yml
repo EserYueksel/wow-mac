@@ -1,13 +1,16 @@
 name: Pruefen
+# Zwei Läufe je Push: macOS (Syntax mit bash 3.2, ShellCheck, tests/, AppleScript, Start-App mit UTM)
+# und Linux (ShellCheck, tests/, der Linux-Installer an einem Attrappen-Spielordner).
+# Der Linux-Lauf kann 30 Minuten dauern (Wine-Pakete) – das ist GitHubs Umgebung, kein Fehler.
 on: [push, pull_request]
 jobs:
   check:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: UTM fuer die AppleScript-Pruefung installieren
-        run: brew install --cask utm
-      - name: Skripte pruefen und Test-Start-App bauen
+      - name: UTM (AppleScript-Pruefung) und ShellCheck installieren
+        run: brew install --cask utm && brew install shellcheck
+      - name: Skripte pruefen, tests/ ausfuehren, Test-Start-App bauen
         run: bash tools/ci-check.sh
         env:
           CI_ARTIFACTS: ${{ runner.temp }}/symbole
@@ -22,9 +25,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: ShellCheck und tests/ (mit bash 5)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q shellcheck xvfb
+          bash tools/ci-check.sh
       - name: Linux-Installer mit einem Attrappen-Spielordner durchlaufen lassen
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q xvfb
           G="$HOME/Documents/WoW_Test"; mkdir -p "$G/Data" "$G/WTF" "$HOME/Desktop"
           printf 'MZ' > "$G/Wow.exe"
           for m in common.MPQ:2884765590 common-2.MPQ:1814307386 expansion.MPQ:1923425368 lichking.MPQ:2581185567; do truncate -s "${m##*:}" "$G/Data/${m%%:*}"; done
@@ -34,7 +40,17 @@ jobs:
           grep -q '^SET gxApi "d3d9"' "$G/WTF/Config.wtf"
           test -s "$HOME/.wine-wow/drive_c/windows/system32/d3d9.dll"
           test -x "$HOME/bin/wow-starten.sh"
+          test "$("$HOME/bin/wow-starten.sh" --version)" = "$(bash linux/install.sh --version)"
           test -f "$HOME/.local/share/applications/wow-335a.desktop"
+          # zweiter Lauf = Reparieren: ohne apt, DXVK bleibt, Starter neu
+          XDG_SESSION_TYPE=x11 xvfb-run -a -s '-screen 0 1920x1080x24' bash linux/install.sh --reparieren "$G" | tee repair.out
+          grep -q 'Alle Pakete schon vorhanden' repair.out
+          grep -q 'schon eingesetzt' repair.out
+          # nur pruefen: aendert nichts, kein sudo
+          XDG_SESSION_TYPE=x11 xvfb-run -a -s '-screen 0 1920x1080x24' bash linux/install.sh --pruefen "$G" | tee check.out
+          grep -q 'Alle Pakete vorhanden' check.out
+          bash linux/install.sh --doctor | tee doctor.out
+          test -s "$(sed -n 's/^Diagnose geschrieben: //p' doctor.out)"
           bash linux/uninstall.sh < /dev/null
           test ! -e "$HOME/bin/wow-starten.sh"
           test -f "$G/Wow.exe"

@@ -1,0 +1,7 @@
+# ShellCheck-Einstellungen für wow-mac (tools/ci-check.sh ruft shellcheck mit diesen Regeln auf)
+shell=bash
+source-path=SCRIPTDIR
+# Typografische Anführungszeichen („…“) stehen absichtlich in deutschen Meldungen
+disable=SC1111,SC1112
+# Dateien, die per "." geladen werden, kennt ShellCheck über die source=-Hinweise; der Rest ist Laufzeitpfad
+disable=SC1091
