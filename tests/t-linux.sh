@@ -25,6 +25,15 @@ t_ok "Starter: Bash-Syntax" bash -n "$d/bin/wow-starten.sh"
 t_eq "$WOWLINUX_VERSION" "$(bash "$d/bin/wow-starten.sh" --version)" "Starter --version"
 t_fails "Starter sperrt keine zweite Instanz mehr" grep -q 'WoW läuft bereits' "$d/bin/wow-starten.sh"
 t_match 'wow-start.last' "$(cat "$d/bin/wow-starten.sh")" "Starter entprellt Doppelklicks"
+# Sechs Starts im selben Moment (Doppelklick als mehrere Aufrufe): genau ein WoW (wine-Attrappe zählt)
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$d/fake" "$d/gd" "$d/rt"; printf '#!/bin/sh\necho x >> "%s/wine-aufrufe"\n' "$d" > "$d/fake/wine"; chmod +x "$d/fake/wine"
+  write_starter "$d/bin/wow-gleichzeitig.sh" "$d/gd" "$d/pfx" 0
+  for k in 1 2 3 4 5 6; do HOME="$d" XDG_RUNTIME_DIR="$d/rt" PATH="$d/fake:$PATH" bash "$d/bin/wow-gleichzeitig.sh" >/dev/null 2>&1 & done; wait
+  t_eq 1 "$(wc -l < "$d/wine-aufrufe" | tr -d ' ')" "Starter: sechs gleichzeitige Starts -> genau ein WoW"
+else
+  t_skip "Starter gleichzeitig (flock fehlt, z. B. macOS)"
+fi
 t_match 'GAME_DIR=/home/x/WoW\\ 3.3.5a' "$(cat "$d/bin/wow-starten.sh")" "Spielordner mit Leerzeichen korrekt zitiert"
 t_match '__NV_PRIME_RENDER_OFFLOAD=1' "$(cat "$d/bin/wow-starten.sh")" "Optimus-Zeilen bei Optimus"
 write_starter "$d/bin/wow-starten-amd.sh" "/home/x/WoW" "/home/x/.wine-wow" 0

@@ -111,10 +111,12 @@ write_starter() {
       echo 'export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __VK_LAYER_NV_optimus=NVIDIA_only DXVK_FILTER_DEVICE_NAME=NVIDIA'
       echo 'export __GL_SHADER_DISK_CACHE=1 __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1'
     fi
+    echo '# Prüfen und Merken unter Sperre in einem Schritt: zwei Starts im selben Moment (Doppelklick) liefen sonst beide'
+    echo 'exec 9>"$LAST.lock"; flock -w 10 9 2>/dev/null'
     echo 'if [ -e "$LAST" ] && [ $(( $(date +%s) - $(stat -c %Y "$LAST" 2>/dev/null || echo 0) )) -lt 5 ]; then'
     echo '  echo "WoW wurde gerade erst gestartet – bitte einen Moment warten (weitere Instanz: noch einmal klicken)."; exit 0'
     echo 'fi'
-    echo 'touch "$LAST"'
+    echo 'touch "$LAST"; flock -u 9 2>/dev/null; exec 9>&-'
     echo 'mkdir -p "$LOGDIR"'
     echo 'ls -t "$LOGDIR"/wow-*.log 2>/dev/null | tail -n +11 | while IFS= read -r f; do rm -f "$f"; done'
     echo 'LOG="$LOGDIR/wow-$(date +%Y%m%d-%H%M%S)-$$.log"'
