@@ -19,6 +19,16 @@ echo "== 1. Bash-Syntax"
 # shellcheck disable=SC2086   # die Liste soll in Dateinamen zerfallen
 for f in $SHELL_FILES; do /bin/bash -n "$f" && echo "Syntax ok: $f"; done
 
+echo '== 1b. bash-3.2-Falle: $name direkt vor einem Nicht-ASCII-Zeichen'
+# macOS' bash 3.2 hält in UTF-8-Umgebungen Bytes ab 0x80 für Namenszeichen: steht ein typografisches
+# Anführungszeichen direkt hinter dem Namen, gehört es für bash zum Namen -> "unbound variable" (so am
+# 08.12.2026 in wowmac.sh doctor passiert). Deshalb an solchen Stellen immer die geschweifte Form.
+# shellcheck disable=SC2086
+if perl -ne 'print "$ARGV:$.: $_" if /\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/; close ARGV if eof' $SHELL_FILES | grep .; then
+  echo 'Variable direkt vor einem Nicht-ASCII-Zeichen – bitte als ${name} schreiben.'; exit 1
+fi
+echo "keine"
+
 echo "== 2. ShellCheck"
 if command -v shellcheck >/dev/null; then
   # shellcheck disable=SC2086

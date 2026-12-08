@@ -60,7 +60,7 @@ Alles zwischen Mac und VM läuft über den **UTM-Gastagenten** (`qemu-guest-agen
 
 ## Regeln
 
-- **Mac-Seite: `/bin/bash` 3.2.** Keine assoziativen Arrays, kein `${var,,}`, kein `mapfile`, kein `|&`. `read -a`, `[[ ]]`, Prozessersetzung sind in Ordnung. `date -j -f` ist BSD, `date -d` GNU – `iso_to_epoch` kennt beide. `stat -f %z` (BSD) vs. `stat -c %s` (GNU) nie verwechseln.
+- **Mac-Seite: `/bin/bash` 3.2.** Keine assoziativen Arrays, kein `${var,,}`, kein `mapfile`, kein `|&`. `read -a`, `[[ ]]`, Prozessersetzung sind in Ordnung. `date -j -f` ist BSD, `date -d` GNU – `iso_to_epoch` kennt beide. `stat -f %z` (BSD) vs. `stat -c %s` (GNU) nie verwechseln. Und: Folgt auf einen Variablennamen direkt ein Nicht-ASCII-Zeichen (`„$vm“`), hält bash 3.2 das Zeichen für einen Teil des Namens → „unbound variable“. Dort immer `${vm}` schreiben; `tools/ci-check.sh` (Stufe 1b) findet solche Stellen.
 - **VM-Seite: bash 5, GNU-Werkzeuge**, aber: **keine Gleitkomma-Formatierung mit bashs `printf`** – in einer deutschen VM schreibt es `0,50`. Rechnen und formatieren immer mit `awk` (`scale_dims`).
 - **`set -u` überall, kein `set -e`** im Installer: Fehler werden ausdrücklich behandelt (`die`, `|| return 1`), damit die Fortschrittsdatei und die Klartext-Meldung immer entstehen. `set -e` nur in kleinen Einstiegsskripten (`install.sh`, `ci-check.sh`).
 - **Jedes Schreiben in der VM endet mit `sync`.** UTMs „Stop“ ist ein Stromausfall; `/` hängt mit `commit=5` (vorher 30) – Dateien blieben sonst mit 0 Bytes zurück, bei korrektem Zeitstempel und korrekten Rechten (drei Wochen Fehlersuche im November 2026). `guest_put` prüft byte-genau nach, `wow-provision` prüft seine Dateien auf Inhalt.

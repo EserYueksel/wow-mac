@@ -88,7 +88,7 @@ end run
 OSA
 )
 case "$r" in
-  VM_AUS) echo "Die VM „$VM“ läuft nicht. Bitte zuerst die VM über die Start-App öffnen und dann erneut ausführen."; exit 1;;
+  VM_AUS) echo "Die VM „${VM}“ läuft nicht. Bitte zuerst die VM über die Start-App öffnen und dann erneut ausführen."; exit 1;;
   ok) ;;
   *) echo "UTM-Fehler: $r"; exit 1;;
 esac

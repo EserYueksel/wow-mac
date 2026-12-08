@@ -37,7 +37,7 @@ repair_adopt() {
   fi
   [ -n "$(state_get WOW_DIR)" ] || state_set WOW_DIR "$HOME/Documents/Apps/WoW_3.3.5a_rising-gods.de"
   state_set PROVISION_DONE 1; state_set INSTALL_DONE 1
-  log "   VM „$VM_NAME“ übernommen (keine zweite VM angelegt)"
+  log "   VM „${VM_NAME}“ übernommen (keine zweite VM angelegt)"
 }
 
 # shellcheck disable=SC2034   # GUI, CUR_STEP, CUR_TEXT, VM_NAME, APP_NAME gehören den anderen Modulen

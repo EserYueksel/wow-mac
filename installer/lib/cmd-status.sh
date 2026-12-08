@@ -71,7 +71,7 @@ do_doctor() {
     echo "Pfad: ${utm:-nicht gefunden}  Version: $([ -n "$utm" ] && utm_version "$utm")  läuft: $(utm_running && echo ja || echo nein)"
     echo "Einstellungen: Renderer=$(defaults read "$UTM_PREFS" QEMURendererBackend 2>/dev/null) Vollbild-Fangen=$(defaults read "$UTM_PREFS" FullScreenAutoCapture 2>/dev/null) Fokus-Fangen=$(defaults read "$UTM_PREFS" WindowFocusAutoCapture 2>/dev/null)"
     if [ -n "$vm" ] && [ -n "$utm" ] && utm_running; then
-      echo "VM „$vm“: Status $(vm_status "$vm"), Gastagent $(vm_agent_ok "$vm" && echo antwortet || echo "antwortet nicht")"
+      echo "VM „${vm}“: Status $(vm_status "$vm"), Gastagent $(vm_agent_ok "$vm" && echo antwortet || echo "antwortet nicht")"
       echo "QEMU-Grafik: $(pgrep -fl spice 2>/dev/null | grep -o 'gl=[a-z]*' | sort -u | tr '\n' ' ')"
     else
       echo "VM „${vm:-?}“: UTM läuft nicht oder keine VM vermerkt"
